@@ -54,16 +54,26 @@ Android Studio (latest version recommended)
 JDK 17 or newer
 An Android device or emulator
 Step-by-Step Setup:
+
 1️⃣ Clone this repository using Git or download the source code ZIP and extract it.
+
 2️⃣ Open Android Studio, click Open, and select the root Khichadi Launcher folder.
+
 3️⃣ Wait for Gradle to sync and download all the required Jetpack Compose and AndroidX libraries.
+
 4️⃣ Open app/build.gradle.kts and remove the debug signingConfig line if you are compiling your own custom release build.
+
 5️⃣ Connect your Android phone via USB (with USB Debugging enabled) or launch an emulator, then hit the Run button in Android Studio.
 
+
 🧰 Under the Hood (Tech Stack)
+
 💻 Language: Kotlin
+
 🎨 UI & Animations: Jetpack Compose & Material 3
+
 💾 Local Preferences & Layout Storage: AndroidX DataStore
+
 🖼️ Image & Wallpaper Loading: Coil
 🤝 Contributing & Feedback
 Found a bug? Have a cool feature idea? Want to improve animations or add new customization toggles?
