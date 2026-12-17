@@ -11,6 +11,12 @@ Dynamic Material 3 color theming that adapts to your setup.
 Includes three built-in, high-resolution wallpapers right out of the box: Pixel Bloom, Pixel Canyon, and Pixel Obsidian.
 Clean typography powered by Outfit and Plus Jakarta Sans fonts.
 
+📷Screenshots
+
+<img width="311" height="714" alt="Screenshot 2026-12-17 151856" src="https://github.com/user-attachments/assets/4c5f041b-dbfe-4ef7-807c-a5e8b38a7a96" />
+<img width="315" height="715" alt="Screenshot 2026-12-17 151800" src="https://github.com/user-attachments/assets/cc9a0c5b-90f6-4432-bd0a-a2a45bbcb039" />
+<img width="321" height="723" alt="Screenshot 2026-12-17 151950" src="https://github.com/user-attachments/assets/f204a859-8600-440f-b63e-2fe9b128dccc" />
+
 📱 Translucent Android 17 Quickstep App Drawer
 Smooth, modern translucent background that keeps your wallpaper subtly visible.
 Full Work Profile support so you can easily separate personal and work apps.
