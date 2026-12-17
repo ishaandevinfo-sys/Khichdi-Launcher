@@ -1,29 +1,65 @@
-🍚 Khichadi Launcher 
-Yo! Welcome to Khichadi Launcher. I built this because I wanted a clean, rootless, Pixel-style home screen that doesn't feel bloated or restrictive. It mixes Material You vibes with an Android 17 Quickstep-style translucent app drawer, keeping things fast, smooth, and super customizable.
+🍚 Khichadi Launcher
+Hi! Welcome to the official repository for Khichadi Launcher.
 
-🔥 What's inside
-🎨 Pixel & Material You Vibes: Dynamic colors plus built-in wallpapers (Pixel Bloom, Pixel Canyon, and Pixel Obsidian).
-🔍 Instant Search: Built-in Google Search bar, smart app suggestions, and fast app filtering.
-📱 Sleek App Drawer: Translucent Android 17 Quickstep-style drawer with Work Profile support.
-🧩 Make It Yours: Drag-and-drop icons, custom icon shapes, third-party icon packs, widgets, and multi-page layouts.
-🙈 Hide Your Stuff: Tuck away hidden apps without needing root. 
+💡 Why I Built This
+Most Android launchers today feel either way too locked down or weighed down by heavy bloat, ads, and unnecessary background services. I wanted something different—a launcher that captures that clean, snappy, Pixel-style aesthetic while giving you real control over your home screen, all without needing root access. Just like the dish it's named after, Khichadi Launcher takes the best ingredients—Material You theming, Android 17 Quickstep smoothness, and deep customization—and mixes them into one lightweight, daily-driver experience.
 
-📲 How to Install
-1️⃣ Grab the latest APK from the Releases tab on the right.
-2️⃣ Install it on your Android phone.
-3️⃣ Open it up and hit Set as default home app. Done!
+🔥 Everything Packed Inside
 
-🛠️ Want to Build It Yourself?
-Make sure you have Android Studio installed, then:
-1️⃣ Clone the repo and open it in Android Studio.
-2️⃣ Let Gradle do its thing and sync dependencies.
-3️⃣ Create a .env file in the root folder and drop in GEMINI_API_KEY=your_key_here if you're using the Gemini features.
-4️⃣ Remove the debug signingConfig line in app/build.gradle.kts if you're signing your own build.
-5️⃣ Hit Run and test it on your phone or emulator.
+🎨 Pixel & Material You Aesthetics
+Dynamic Material 3 color theming that adapts to your setup.
+Includes three built-in, high-resolution wallpapers right out of the box: Pixel Bloom, Pixel Canyon, and Pixel Obsidian.
+Clean typography powered by Outfit and Plus Jakarta Sans fonts.
 
-💻 Built With
-Kotlin, Jetpack Compose, Material 3, AndroidX DataStore, and Google Gemini API.
+📱 Translucent Android 17 Quickstep App Drawer
+Smooth, modern translucent background that keeps your wallpaper subtly visible.
+Full Work Profile support so you can easily separate personal and work apps.
+Fast app filtering with zero lag, even if you have hundreds of apps installed.
+
+🔍 Smart Search & At-a-Glance
+Integrated Google Search bar right on your home screen for instant web and device searches.
+Smart app suggestions based on what you actually use.
+Clean At-a-Glance style header to keep your home screen useful without clutter.
+
+🧩 Total Home Screen Control
+True drag-and-drop app placement across multiple customizable home screen pages.
+Full support for third-party icon packs and custom icon shapes.
+Widget support so you can pin your favorite tools right where you need them.
+Built-in Hidden Apps manager to tuck away clutter or private apps without root.
+One-tap option to reset your home layout back to defaults if you ever want a fresh start.
+
+📲 How to Install (For Users)
+You don't need a PC or root to get this running on your phone:
+1️⃣ Head over to the Releases section on the right side of this GitHub page.
+2️⃣ Download the latest Khichadi Launcher v2.2 APK file directly to your Android device.
+3️⃣ Tap the downloaded file and allow installation from unknown sources if your phone asks.
+4️⃣ Open Khichadi Launcher from your app list.
+5️⃣ Open Home Settings and tap Set as default home app so it stays active whenever you hit the home button.
+
+🛠️ How to Build & Run Locally (For Developers)
+Want to inspect the code, tweak the UI, or compile your own build? Here is how to get it running on your machine:
+Prerequisites:
+Android Studio (latest version recommended)
+JDK 17 or newer
+An Android device or emulator
+Step-by-Step Setup:
+1️⃣ Clone this repository using Git or download the source code ZIP and extract it.
+2️⃣ Open Android Studio, click Open, and select the root Khichadi Launcher folder.
+3️⃣ Wait for Gradle to sync and download all the required Jetpack Compose and AndroidX libraries.
+4️⃣ Open app/build.gradle.kts and remove the debug signingConfig line if you are compiling your own custom release build.
+5️⃣ Connect your Android phone via USB (with USB Debugging enabled) or launch an emulator, then hit the Run button in Android Studio.
+
+🧰 Under the Hood (Tech Stack)
+💻 Language: Kotlin
+🎨 UI & Animations: Jetpack Compose & Material 3
+💾 Local Preferences & Layout Storage: AndroidX DataStore
+🖼️ Image & Wallpaper Loading: Coil
+🤝 Contributing & Feedback
+Found a bug? Have a cool feature idea? Want to improve animations or add new customization toggles?
+Feel free to open an Issue to report bugs or suggest features.
+Pull Requests are always welcome—just fork the repo, make your changes on a new branch, and submit a PR!
 🙌 Credits
-Made by Danger Boy (with a little help from Google Gemini).
+Created and maintained by Danger Boy
+Built with assistance from Google Gemini
 📜 License
-Open-source under the GNU GPL v3.0 license. Feel free to fork, tweak, and build on it!
+This project is 100% free and open-source software licensed under the GNU General Public License v3.0 (GPL-3.0). You are free to use, study, modify, and share it under the terms of the GPL-3.0 license.
