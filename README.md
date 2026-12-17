@@ -36,10 +36,15 @@ One-tap option to reset your home layout back to defaults if you ever want a fre
 
 📲 How to Install (For Users)
 You don't need a PC or root to get this running on your phone:
+
 1️⃣ Head over to the Releases section on the right side of this GitHub page.
+
 2️⃣ Download the latest Khichadi Launcher v2.2 APK file directly to your Android device.
+
 3️⃣ Tap the downloaded file and allow installation from unknown sources if your phone asks.
+
 4️⃣ Open Khichadi Launcher from your app list.
+
 5️⃣ Open Home Settings and tap Set as default home app so it stays active whenever you hit the home button.
 
 🛠️ How to Build & Run Locally (For Developers)
