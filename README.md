@@ -1,56 +1,22 @@
-🚀 Khichdi Launcher
+<div align="center">
+<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
+</div>
 
-A lightweight, bloat-free, open-source Android home screen replacement rebuilt from the ground up in Kotlin and Jetpack Compose with Material 3 design.
+# Run and deploy your AI Studio app
 
-📜 Licensed under GNU GPL — completely free, open-source, and packed with customization (including external icon pack support and up to 100 experimental features) with zero ads, zero trackers, and zero bloatware.
+This contains everything you need to run your app locally.
 
----
+View your app in AI Studio: https://ai.studio/apps/09747f7a-36ff-460b-bec4-a9e62a5a1f8c
 
-📸 Screenshots
+## Run Locally
 
-<img width="315" height="715" alt="image" src="https://github.com/user-attachments/assets/a8dbc6e0-04b7-4dfe-a703-7b3c820dd792" />
-
-<img width="311" height="714" alt="image" src="https://github.com/user-attachments/assets/fe794e82-fffa-4e02-89d3-7bcb6c00f5d8" />
-
-<img width="321" height="723" alt="image" src="https://github.com/user-attachments/assets/5201eb8e-a325-48f3-999b-33a2f0074d9c" />
+**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
 
 
----
-
-✨ Key Features (v2.0)
-
-🎨 100% Native Jetpack Compose & Material 3 — Smooth, responsive UI with clean typography (Outfit & Plus Jakarta Sans).
-🎭 External Icon Pack Support — Apply third-party icon packs directly to customize your home screen and app drawer.
-🧪 Up to 100 Experimental Features — Deep customization toggles and power-user tweaks for behavior, animations, and layout.
-🔍 Smart App Drawer & Search — Instant app filtering and quick web/app search right from the drawer.
-🙈 Hidden Apps — Keep your app drawer clean by hiding unused or system bloat apps.
-💼 Work Profile Support — Seamless separation for personal and work apps.
-🖼️ Built-in Pixel-Style Wallpapers — Includes curated Bloom, Canyon, and Obsidian wallpapers out of the box.
-🧩 Widgets & Multi-Page Support — Add pages, place widgets, and reset your layout anytime with one tap.
-📱 Universal Architecture Support — Native libraries bundled for arm64-v8a, armeabi-v7a, x86, and x86_64.
-
----
-
-📥 Installation
-
-1. Go to the Releases section on the right.
-2. Download the latest Khichdi-Launcher-v2.0.apk.
-3. Open the APK on your Android device (enable "Install unknown apps" if prompted).
-4. Open Khichdi Launcher and tap "Set as default home app".
-
----
-
-🛠️ Tech Stack & License
-
-💻 Language: Kotlin
-🧱 UI Framework: Jetpack Compose + Material 3
-💾 Storage & State: Jetpack DataStore Preferences
-🧭 Navigation & Media: Navigation Compose + Coil
-⚖️ License: GNU General Public License (GPL) coming in the update
-
----
-
-👨‍💻 Credits
-
-🔥 Danger Boy (Ishaan) — Creator & Lead Developer
-⚡ Code optimization assistance by Google Gemini
+1. Open Android Studio
+2. Select **Open** and choose the directory containing this project
+3. Allow Android Studio to fix any incompatibilities as it imports the project.
+4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
+5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
+6. Run the app on an emulator or physical device
+7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.

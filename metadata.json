@@ -1,0 +1,6 @@
+{
+  "name": "Khichadi Launcher",
+  "description": "Rootless Pixel-style Material 3 & Material You launcher with Google Search bar, translucent Android 17 Quickstep app drawer, drag-and-drop placement, custom icon shapes, and icon packs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

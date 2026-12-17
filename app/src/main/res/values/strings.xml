@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Khichadi Launcher</string>
+    <string name="search_apps_hint">Search</string>
+    <string name="search_drawer_hint">Search apps &amp; web</string>
+    <string name="settings_title">Home settings</string>
+    <string name="settings_subtitle">Khichadi Launcher · v2.2</string>
+    <string name="contributors_title">Contributors</string>
+    <string name="contributor_danger_boy">Danger Boy</string>
+    <string name="contributor_google_gemini">Google Gemini</string>
+    <string name="at_a_glance_default">Have a great day</string>
+    <string name="set_default_launcher">Set as default home app</string>
+    <string name="wallpaper_and_style">Wallpaper &amp; style</string>
+    <string name="widgets_label">Widgets</string>
+    <string name="home_settings_label">Home settings</string>
+    <string name="add_page_label">Add page</string>
+    <string name="suggested_apps_label">Suggestions</string>
+    <string name="all_apps_label">All apps</string>
+    <string name="work_profile_label">Work</string>
+    <string name="no_apps_found">No matching apps found</string>
+    <string name="hidden_apps_title">Hidden apps</string>
+    <string name="reset_layout_confirm">Reset home layout to defaults?</string>
+</resources>
