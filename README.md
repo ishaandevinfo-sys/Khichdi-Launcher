@@ -8,7 +8,9 @@ A lightweight, bloat-free, open-source Android home screen replacement rebuilt f
 
 📸 Screenshots
 
-(Drop 2–3 screenshots of your home screen, icon pack styling, app drawer, and experimental settings here)
+<img width="315" height="715" alt="image" src="https://github.com/user-attachments/assets/a8dbc6e0-04b7-4dfe-a703-7b3c820dd792" />
+
+<img width="311" height="714" alt="image" src="https://github.com/user-attachments/assets/fe794e82-fffa-4e02-89d3-7bcb6c00f5d8" />
 
 ---
 
