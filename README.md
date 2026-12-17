@@ -12,6 +12,9 @@ A lightweight, bloat-free, open-source Android home screen replacement rebuilt f
 
 <img width="311" height="714" alt="image" src="https://github.com/user-attachments/assets/fe794e82-fffa-4e02-89d3-7bcb6c00f5d8" />
 
+<img width="321" height="723" alt="image" src="https://github.com/user-attachments/assets/5201eb8e-a325-48f3-999b-33a2f0074d9c" />
+
+
 ---
 
 ✨ Key Features (v2.0)
