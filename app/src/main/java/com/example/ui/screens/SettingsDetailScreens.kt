@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -30,8 +31,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -39,7 +43,9 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -58,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -66,21 +74,30 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.OnlineIconSource
 import com.example.model.AccentSeed
+import com.example.model.AdaptiveDarkIconMode
+import com.example.model.BlurRenderMode
 import com.example.model.DoubleTapAction
 import com.example.model.DrawerSortOrder
 import com.example.model.GoogleSearchBehavior
 import com.example.model.IconShape
+import com.example.model.M3ExpressiveStyle
 import com.example.model.SearchBarStyle
 import com.example.model.SwipeDownAction
 import com.example.model.ThemeMode
 import com.example.model.WallpaperSource
 import com.example.ui.LauncherUiState
 import com.example.ui.LauncherViewModel
+import com.example.ui.components.AdaptiveDarkShowcaseTile
 import com.example.ui.components.AppIconBadge
 import com.example.ui.components.PixelDockSearchPill
+import com.example.ui.theme.LocalM3ExpressiveConfig
+import com.example.ui.theme.M3ExpressiveShowcaseCard
+import com.example.ui.theme.M3ExpressiveSwitch
 import com.example.ui.theme.toComposeShape
 import kotlin.math.roundToInt
 
@@ -167,7 +184,7 @@ fun WallpaperThemeSettingsScreen(
             }
         }
 
-        SettingsSectionHeader("Wallpaper Effects")
+        SettingsSectionHeader("Wallpaper & Blur Engine")
         SettingsCardGroup {
             SettingsSliderRow(
                 title = "Wallpaper Dim",
@@ -177,16 +194,67 @@ fun WallpaperThemeSettingsScreen(
                 onValueChange = { v -> viewModel.updateSettings { it.copy(wallpaperDim = v) } }
             )
             SettingsSliderRow(
-                title = "Wallpaper Blur (Android 12+)",
+                title = "Wallpaper Blur (CPU + GPU)",
                 valueLabel = "${settings.wallpaperBlur.roundToInt()} dp",
                 value = settings.wallpaperBlur,
-                valueRange = 0f..24f,
+                valueRange = 0f..32f,
                 onValueChange = { v -> viewModel.updateSettings { it.copy(wallpaperBlur = v) } }
             )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+            SettingsSwitchRow(
+                title = "Blur in everything",
+                subtitle = "Apply frosted blur & depth across drawer, folders, dock, search bar, widgets & dialogs",
+                checked = settings.blurEverywhereEnabled,
+                onCheckedChange = { enabled ->
+                    viewModel.updateSettings {
+                        it.copy(
+                            blurEverywhereEnabled = enabled,
+                            drawerBlurEnabled = enabled
+                        )
+                    }
+                },
+                icon = Icons.Outlined.BlurOn,
+                testTag = "toggle_blur_everywhere"
+            )
+            if (settings.blurEverywhereEnabled) {
+                SettingsChipSelectorRow(
+                    title = "Blur Rendering Engine",
+                    options = listOf(
+                        BlurRenderMode.HYBRID_AUTO to "Auto",
+                        BlurRenderMode.CPU_ENHANCED to "CPU",
+                        BlurRenderMode.GPU_NATIVE to "GPU"
+                    ),
+                    selected = settings.blurRenderMode,
+                    onSelect = { mode -> viewModel.updateSettings { it.copy(blurRenderMode = mode) } }
+                )
+                Text(
+                    text = settings.blurRenderMode.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp)
+                )
+            }
         }
 
-        SettingsSectionHeader("Appearance & Transparency")
+        SettingsSectionHeader("Appearance & Personalization")
         SettingsCardGroup {
+            SettingsSwitchRow(
+                title = "Falling snow (Christmas Special)",
+                subtitle = "Gentle snow falling from the top across every screen inside the launcher",
+                checked = settings.christmasSnowEnabled,
+                onCheckedChange = { enabled ->
+                    viewModel.updateSettings { it.copy(christmasSnowEnabled = enabled) }
+                },
+                icon = Icons.Outlined.AcUnit,
+                testTag = "toggle_christmas_snow"
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 18.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
             SettingsSwitchRow(
                 title = "Disable transparency",
                 subtitle = "Use solid opaque surfaces for drawer, folders, dock & widgets",
@@ -269,6 +337,12 @@ fun IconsAndPacksSettingsScreen(
 ) {
     val settings = uiState.settings
     val previewApps = uiState.installedApps.take(4)
+    val darkIconStatus by viewModel.onlineDarkIconStatus.collectAsStateWithLifecycle()
+    val showcaseIcons by viewModel.showcaseDarkIcons.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.loadOnlineDarkShowcase(forceRefresh = false)
+    }
 
     SettingsSubScaffold(title = "Icon Shapes & Icon Packs", onBack = onBack) {
         // Live icon bar preview
@@ -293,10 +367,139 @@ fun IconsAndPacksSettingsScreen(
                         size = (56f * settings.iconScale).dp,
                         adaptivePaddingDp = settings.adaptiveIconPadding,
                         showNotificationDot = settings.showNotificationDots,
-                        hasUnreadDot = true
+                        hasUnreadDot = true,
+                        settings = settings
                     )
                 }
             }
+        }
+
+        SettingsSectionHeader("Adaptive Dark Icons (Internet & F-Droid)")
+        SettingsCardGroup {
+            SettingsChipSelectorRow(
+                title = "Adaptive Dark Mode Icons",
+                options = AdaptiveDarkIconMode.entries.map { it to it.label },
+                selected = settings.adaptiveDarkIconMode,
+                onSelect = { mode ->
+                    viewModel.updateSettings { it.copy(adaptiveDarkIconMode = mode) }
+                }
+            )
+            Text(
+                text = "Fetches crisp dark adaptive icons from the internet for popular apps and open-source F-Droid apps, cached locally on device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.syncOnlineDarkIcons(forceRefresh = true)
+                        viewModel.loadOnlineDarkShowcase(forceRefresh = true)
+                    },
+                    enabled = !darkIconStatus.isSyncing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("sync_online_dark_icons_button")
+                ) {
+                    if (darkIconStatus.isSyncing) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Fetching…")
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Fetch Online Icons")
+                    }
+                }
+                TextButton(
+                    onClick = { viewModel.clearOnlineDarkIconCache() },
+                    enabled = !darkIconStatus.isSyncing,
+                    modifier = Modifier.testTag("clear_online_dark_icons_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteSweep,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Clear")
+                }
+            }
+            val statusLine = when {
+                darkIconStatus.isSyncing -> "Syncing popular CDN & live F-Droid repository…"
+                darkIconStatus.errorNote != null -> "Offline or unreachable: ${darkIconStatus.errorNote}"
+                darkIconStatus.fetchedCount > 0 ->
+                    "Matched ${darkIconStatus.fetchedCount} installed apps (${darkIconStatus.popularCount} popular · ${darkIconStatus.fdroidCount} F-Droid)"
+                else -> "Ready · Tap Fetch Online Icons to sync popular & F-Droid dark icons"
+            }
+            Text(
+                text = statusLine,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            val popularShowcase = remember(showcaseIcons) {
+                showcaseIcons.filter { it.source == OnlineIconSource.POPULAR_CDN }
+            }
+            val fdroidShowcase = remember(showcaseIcons) {
+                showcaseIcons.filter { it.source == OnlineIconSource.FDROID_FOSS }
+            }
+            Text(
+                text = "Popular Apps (Fetched Live from CDN)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(popularShowcase, key = { it.id }) { item ->
+                    AdaptiveDarkShowcaseTile(
+                        item = item,
+                        iconShape = settings.iconShape,
+                        modifier = Modifier.width(62.dp)
+                    )
+                }
+            }
+            Text(
+                text = "Open-Source Apps (Fetched Live from F-Droid)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(fdroidShowcase, key = { it.id }) { item ->
+                    AdaptiveDarkShowcaseTile(
+                        item = item,
+                        iconShape = settings.iconShape,
+                        modifier = Modifier.width(62.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
 
         SettingsSectionHeader("Custom Icon Shape")
@@ -588,11 +791,16 @@ fun AppDrawerSettingsScreen(
                 .height(110.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                val previewBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    settings.android17TransparencyEnabled &&
+                    settings.drawerBlurEnabled
                 Image(
                     painter = painterResource(id = previewWallpaperRes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (previewBlur) Modifier.blur(14.dp) else Modifier)
                 )
                 Box(
                     modifier = Modifier
@@ -1017,24 +1225,24 @@ fun ContributorsScreen(
 
     SettingsSubScaffold(title = "Contributors & About", onBack = onBack) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("contributors_screen")
         ) {
             Column(
                 modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Khichadi Launcher",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal),
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
@@ -1042,17 +1250,17 @@ fun ContributorsScreen(
                         .testTag("about_app_version_button")
                 ) {
                     Text(
-                        text = "Version ${BuildConfig.VERSION_NAME}",
+                        text = "Version ${BuildConfig.VERSION_NAME} · Material 3 Expressive",
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                     )
                 }
                 Text(
-                    text = "Material 3 Pixel-style launcher with Quickstep drawer, custom folders, icon packs, and personalization.",
+                    text = "Targeting Android 17 (API 37) with full Material 3 Expressive design, bouncy spatial spring physics, organic shapes, wavy progress indicators, frosted CPU + GPU blur everywhere, optional snowfall, Quickstep drawer, custom folders, and icon packs.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1251,10 +1459,18 @@ fun HideAppsSettingsScreen(
                             maxLines = 1
                         )
                     }
-                    Switch(
-                        checked = isHidden,
-                        onCheckedChange = { viewModel.toggleHideApp(app.packageName) }
-                    )
+                    val m3eHide = LocalM3ExpressiveConfig.current
+                    if (m3eHide.active) {
+                        M3ExpressiveSwitch(
+                            checked = isHidden,
+                            onCheckedChange = { viewModel.toggleHideApp(app.packageName) }
+                        )
+                    } else {
+                        Switch(
+                            checked = isHidden,
+                            onCheckedChange = { viewModel.toggleHideApp(app.packageName) }
+                        )
+                    }
                 }
             }
         }

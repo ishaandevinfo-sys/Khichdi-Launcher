@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -11,13 +12,17 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentSeed
+import com.example.model.AdaptiveDarkIconMode
 import com.example.model.AppEntry
+import com.example.model.BlurRenderMode
 import com.example.model.DoubleTapAction
 import com.example.model.DrawerSortOrder
 import com.example.model.GoogleSearchBehavior
 import com.example.model.HomeItem
 import com.example.model.IconShape
 import com.example.model.LauncherSettings
+import com.example.model.M3ExpressiveStyle
+import com.example.model.OneUiColorPalette
 import com.example.model.SearchBarStyle
 import com.example.model.ShortcutSlotItem
 import com.example.model.SwipeDownAction
@@ -44,6 +49,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val WALLPAPER_DIM = floatPreferencesKey("wallpaper_dim")
         val WALLPAPER_BLUR = floatPreferencesKey("wallpaper_blur")
+        val BLUR_EVERYWHERE = booleanPreferencesKey("blur_everywhere_enabled")
+        val BLUR_RENDER_MODE = stringPreferencesKey("blur_render_mode")
+        val CHRISTMAS_SNOW_ENABLED = booleanPreferencesKey("christmas_snow_enabled")
+        val M3_EXPRESSIVE_ENABLED = booleanPreferencesKey("m3_expressive_enabled")
+        val M3_EXPRESSIVE_STYLE = stringPreferencesKey("m3_expressive_style")
+        val M3_EXPRESSIVE_MOTION = booleanPreferencesKey("m3_expressive_motion")
+        val M3_EXPRESSIVE_SHAPES = booleanPreferencesKey("m3_expressive_shapes")
 
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val GRID_ROWS = intPreferencesKey("grid_rows")
@@ -58,6 +70,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         val ICON_SHAPE = stringPreferencesKey("icon_shape")
         val ICON_PACK_ID = stringPreferencesKey("icon_pack_id")
+        val ADAPTIVE_DARK_ICON_MODE = stringPreferencesKey("adaptive_dark_icon_mode")
         val THEMED_ICONS_HOME = booleanPreferencesKey("themed_icons_home")
         val THEMED_ICONS_DRAWER = booleanPreferencesKey("themed_icons_drawer")
         val SHOW_NOTIFICATION_DOTS = booleanPreferencesKey("show_notification_dots")
@@ -100,6 +113,29 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SHOW_DRAWER_SORT_CHIPS = booleanPreferencesKey("show_drawer_sort_chips")
         val SHAKE_TO_SHUFFLE_WALLPAPER = booleanPreferencesKey("shake_to_shuffle_wallpaper")
         val ENABLED_FEATURES = stringSetPreferencesKey("enabled_features")
+        val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
+
+        val ONE_UI_ENABLED = booleanPreferencesKey("one_ui_enabled")
+        val ONE_UI_PALETTE = stringPreferencesKey("one_ui_palette")
+        val ONE_UI_USE_PALETTE = booleanPreferencesKey("one_ui_use_palette")
+        val ONE_UI_EXPANDABLE_HEADER = booleanPreferencesKey("one_ui_expandable_header")
+        val ONE_UI_SECTION_CARDS = booleanPreferencesKey("one_ui_section_cards")
+        val ONE_UI_CONTROLS = booleanPreferencesKey("one_ui_controls")
+        val ONE_UI_SQUIRCLE_ICONS = booleanPreferencesKey("one_ui_squircle_icons")
+        val ONE_UI_ICON_DEPTH_EFFECT = booleanPreferencesKey("one_ui_icon_depth_effect")
+        val ONE_UI_ANIMATIONS = booleanPreferencesKey("one_ui_animations")
+        val ONE_UI_HOME_STYLE = booleanPreferencesKey("one_ui_home_style")
+        val ONE_UI_USE_PIXEL_SEARCH_BAR = booleanPreferencesKey("one_ui_use_pixel_search_bar")
+        val ONE_UI_SHOW_AT_A_GLANCE = booleanPreferencesKey("one_ui_show_at_a_glance")
+        val ONE_UI_HOME_SEARCH_BELOW_DOCK = booleanPreferencesKey("one_ui_home_search_below_dock")
+        val ONE_UI_FROSTED_DOCK = booleanPreferencesKey("one_ui_frosted_dock")
+        val ONE_UI_FOLDER_STYLE = booleanPreferencesKey("one_ui_folder_style")
+        val ONE_UI_DRAWER_STYLE = booleanPreferencesKey("one_ui_drawer_style")
+        val ONE_UI_BOTTOM_FINDER = booleanPreferencesKey("one_ui_bottom_finder")
+        val ONE_UI_FINDER_SUGGESTIONS = booleanPreferencesKey("one_ui_finder_suggestions")
+        val ONE_UI_DIALOGS = booleanPreferencesKey("one_ui_dialogs")
+        val ONE_UI_CORNER_RADIUS = floatPreferencesKey("one_ui_corner_radius")
+        val ONE_UI_MOTION_SCALE = floatPreferencesKey("one_ui_motion_scale")
 
         val HOME_LAYOUT_JSON = stringPreferencesKey("home_layout_json")
         val CUSTOM_LABELS_JSON = stringPreferencesKey("custom_labels_json")
@@ -120,10 +156,17 @@ class LauncherPreferencesRepository(private val context: Context) {
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             useDynamicColors = prefs[Keys.USE_DYNAMIC_COLORS] ?: true,
             accentSeed = enumOrDefault(prefs[Keys.ACCENT_SEED], AccentSeed.PIXEL_BLUE),
-            wallpaperSource = enumOrDefault(prefs[Keys.WALLPAPER_SOURCE], WallpaperSource.PIXEL_CANYON),
+            wallpaperSource = enumOrDefault(prefs[Keys.WALLPAPER_SOURCE], WallpaperSource.SYSTEM_TRANSPARENT),
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             wallpaperDim = prefs[Keys.WALLPAPER_DIM] ?: 0.04f,
             wallpaperBlur = prefs[Keys.WALLPAPER_BLUR] ?: 0f,
+            blurEverywhereEnabled = prefs[Keys.BLUR_EVERYWHERE] ?: true,
+            blurRenderMode = enumOrDefault(prefs[Keys.BLUR_RENDER_MODE], BlurRenderMode.HYBRID_AUTO),
+            christmasSnowEnabled = prefs[Keys.CHRISTMAS_SNOW_ENABLED] ?: true,
+            m3ExpressiveEnabled = prefs[Keys.M3_EXPRESSIVE_ENABLED] ?: true,
+            m3ExpressiveStyle = enumOrDefault(prefs[Keys.M3_EXPRESSIVE_STYLE], M3ExpressiveStyle.EXPRESSIVE),
+            m3ExpressiveMotion = prefs[Keys.M3_EXPRESSIVE_MOTION] ?: true,
+            m3ExpressiveShapes = prefs[Keys.M3_EXPRESSIVE_SHAPES] ?: true,
 
             gridColumns = prefs[Keys.GRID_COLUMNS] ?: 4,
             gridRows = prefs[Keys.GRID_ROWS] ?: 5,
@@ -138,13 +181,15 @@ class LauncherPreferencesRepository(private val context: Context) {
 
             iconShape = enumOrDefault(prefs[Keys.ICON_SHAPE], IconShape.CIRCLE),
             selectedIconPackId = prefs[Keys.ICON_PACK_ID] ?: "system",
+            adaptiveDarkIconMode = enumOrDefault(prefs[Keys.ADAPTIVE_DARK_ICON_MODE], AdaptiveDarkIconMode.FOLLOW_DARK_MODE),
             themedIconsOnHome = prefs[Keys.THEMED_ICONS_HOME] ?: false,
             themedIconsInDrawer = prefs[Keys.THEMED_ICONS_DRAWER] ?: false,
             showNotificationDots = prefs[Keys.SHOW_NOTIFICATION_DOTS] ?: true,
             adaptiveIconPadding = prefs[Keys.ADAPTIVE_PADDING] ?: 0f,
 
             android17TransparencyEnabled = prefs[Keys.ANDROID_17_TRANSPARENCY] ?: true,
-            drawerTransparency = prefs[Keys.DRAWER_TRANSPARENCY] ?: 0.84f,
+            drawerTransparency = prefs[Keys.DRAWER_TRANSPARENCY]
+                ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.68f else 0.78f,
             drawerBlurEnabled = prefs[Keys.DRAWER_BLUR] ?: true,
             drawerColumns = prefs[Keys.DRAWER_COLUMNS] ?: 4,
             showDrawerLabels = prefs[Keys.SHOW_DRAWER_LABELS] ?: true,
@@ -179,7 +224,30 @@ class LauncherPreferencesRepository(private val context: Context) {
             wallpaperZoomOnDrawer = prefs[Keys.WALLPAPER_ZOOM_ON_DRAWER] ?: false,
             showDrawerSortChips = prefs[Keys.SHOW_DRAWER_SORT_CHIPS] ?: false,
             shakeToShuffleWallpaper = prefs[Keys.SHAKE_TO_SHUFFLE_WALLPAPER] ?: false,
-            enabledFeatures = prefs[Keys.ENABLED_FEATURES] ?: emptySet()
+            enabledFeatures = prefs[Keys.ENABLED_FEATURES] ?: emptySet(),
+            developerModeEnabled = prefs[Keys.DEVELOPER_MODE_ENABLED] ?: false,
+
+            oneUiEnabled = prefs[Keys.ONE_UI_ENABLED] ?: false,
+            oneUiPalette = enumOrDefault(prefs[Keys.ONE_UI_PALETTE], OneUiColorPalette.GALAXY_BLUE),
+            oneUiUsePalette = prefs[Keys.ONE_UI_USE_PALETTE] ?: true,
+            oneUiExpandableHeader = prefs[Keys.ONE_UI_EXPANDABLE_HEADER] ?: true,
+            oneUiSectionCards = prefs[Keys.ONE_UI_SECTION_CARDS] ?: true,
+            oneUiControls = prefs[Keys.ONE_UI_CONTROLS] ?: true,
+            oneUiSquircleIcons = prefs[Keys.ONE_UI_SQUIRCLE_ICONS] ?: true,
+            oneUiIconDepthEffect = prefs[Keys.ONE_UI_ICON_DEPTH_EFFECT] ?: true,
+            oneUiAnimations = prefs[Keys.ONE_UI_ANIMATIONS] ?: true,
+            oneUiHomeStyle = prefs[Keys.ONE_UI_HOME_STYLE] ?: true,
+            oneUiUsePixelSearchBar = prefs[Keys.ONE_UI_USE_PIXEL_SEARCH_BAR] ?: false,
+            oneUiShowAtAGlance = prefs[Keys.ONE_UI_SHOW_AT_A_GLANCE] ?: false,
+            oneUiHomeSearchBelowDock = prefs[Keys.ONE_UI_HOME_SEARCH_BELOW_DOCK] ?: false,
+            oneUiFrostedDock = prefs[Keys.ONE_UI_FROSTED_DOCK] ?: false,
+            oneUiFolderStyle = prefs[Keys.ONE_UI_FOLDER_STYLE] ?: true,
+            oneUiDrawerStyle = prefs[Keys.ONE_UI_DRAWER_STYLE] ?: true,
+            oneUiBottomFinder = prefs[Keys.ONE_UI_BOTTOM_FINDER] ?: true,
+            oneUiFinderSuggestions = prefs[Keys.ONE_UI_FINDER_SUGGESTIONS] ?: true,
+            oneUiDialogs = prefs[Keys.ONE_UI_DIALOGS] ?: true,
+            oneUiCornerRadiusDp = prefs[Keys.ONE_UI_CORNER_RADIUS] ?: 26f,
+            oneUiMotionScale = prefs[Keys.ONE_UI_MOTION_SCALE] ?: 1.0f
         )
     }.distinctUntilChanged()
 
@@ -215,6 +283,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.WALLPAPER_DIM] = settings.wallpaperDim
             prefs[Keys.WALLPAPER_BLUR] = settings.wallpaperBlur
+            prefs[Keys.BLUR_EVERYWHERE] = settings.blurEverywhereEnabled
+            prefs[Keys.BLUR_RENDER_MODE] = settings.blurRenderMode.name
+            prefs[Keys.CHRISTMAS_SNOW_ENABLED] = settings.christmasSnowEnabled
+            prefs[Keys.M3_EXPRESSIVE_ENABLED] = settings.m3ExpressiveEnabled
+            prefs[Keys.M3_EXPRESSIVE_STYLE] = settings.m3ExpressiveStyle.name
+            prefs[Keys.M3_EXPRESSIVE_MOTION] = settings.m3ExpressiveMotion
+            prefs[Keys.M3_EXPRESSIVE_SHAPES] = settings.m3ExpressiveShapes
 
             prefs[Keys.GRID_COLUMNS] = settings.gridColumns
             prefs[Keys.GRID_ROWS] = settings.gridRows
@@ -229,6 +304,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
             prefs[Keys.ICON_SHAPE] = settings.iconShape.name
             prefs[Keys.ICON_PACK_ID] = settings.selectedIconPackId
+            prefs[Keys.ADAPTIVE_DARK_ICON_MODE] = settings.adaptiveDarkIconMode.name
             prefs[Keys.THEMED_ICONS_HOME] = settings.themedIconsOnHome
             prefs[Keys.THEMED_ICONS_DRAWER] = settings.themedIconsInDrawer
             prefs[Keys.SHOW_NOTIFICATION_DOTS] = settings.showNotificationDots
@@ -271,6 +347,29 @@ class LauncherPreferencesRepository(private val context: Context) {
             prefs[Keys.SHOW_DRAWER_SORT_CHIPS] = settings.showDrawerSortChips
             prefs[Keys.SHAKE_TO_SHUFFLE_WALLPAPER] = settings.shakeToShuffleWallpaper
             prefs[Keys.ENABLED_FEATURES] = settings.enabledFeatures
+            prefs[Keys.DEVELOPER_MODE_ENABLED] = settings.developerModeEnabled
+
+            prefs[Keys.ONE_UI_ENABLED] = settings.oneUiEnabled
+            prefs[Keys.ONE_UI_PALETTE] = settings.oneUiPalette.name
+            prefs[Keys.ONE_UI_USE_PALETTE] = settings.oneUiUsePalette
+            prefs[Keys.ONE_UI_EXPANDABLE_HEADER] = settings.oneUiExpandableHeader
+            prefs[Keys.ONE_UI_SECTION_CARDS] = settings.oneUiSectionCards
+            prefs[Keys.ONE_UI_CONTROLS] = settings.oneUiControls
+            prefs[Keys.ONE_UI_SQUIRCLE_ICONS] = settings.oneUiSquircleIcons
+            prefs[Keys.ONE_UI_ICON_DEPTH_EFFECT] = settings.oneUiIconDepthEffect
+            prefs[Keys.ONE_UI_ANIMATIONS] = settings.oneUiAnimations
+            prefs[Keys.ONE_UI_HOME_STYLE] = settings.oneUiHomeStyle
+            prefs[Keys.ONE_UI_USE_PIXEL_SEARCH_BAR] = settings.oneUiUsePixelSearchBar
+            prefs[Keys.ONE_UI_SHOW_AT_A_GLANCE] = settings.oneUiShowAtAGlance
+            prefs[Keys.ONE_UI_HOME_SEARCH_BELOW_DOCK] = settings.oneUiHomeSearchBelowDock
+            prefs[Keys.ONE_UI_FROSTED_DOCK] = settings.oneUiFrostedDock
+            prefs[Keys.ONE_UI_FOLDER_STYLE] = settings.oneUiFolderStyle
+            prefs[Keys.ONE_UI_DRAWER_STYLE] = settings.oneUiDrawerStyle
+            prefs[Keys.ONE_UI_BOTTOM_FINDER] = settings.oneUiBottomFinder
+            prefs[Keys.ONE_UI_FINDER_SUGGESTIONS] = settings.oneUiFinderSuggestions
+            prefs[Keys.ONE_UI_DIALOGS] = settings.oneUiDialogs
+            prefs[Keys.ONE_UI_CORNER_RADIUS] = settings.oneUiCornerRadiusDp
+            prefs[Keys.ONE_UI_MOTION_SCALE] = settings.oneUiMotionScale
         }
     }
 
@@ -714,6 +813,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         if (s.customWallpaperUri != null) put("customWallpaperUri", s.customWallpaperUri)
         put("wallpaperDim", s.wallpaperDim.toDouble())
         put("wallpaperBlur", s.wallpaperBlur.toDouble())
+        put("blurEverywhereEnabled", s.blurEverywhereEnabled)
+        put("blurRenderMode", s.blurRenderMode.name)
+        put("christmasSnowEnabled", s.christmasSnowEnabled)
+        put("m3ExpressiveEnabled", s.m3ExpressiveEnabled)
+        put("m3ExpressiveStyle", s.m3ExpressiveStyle.name)
+        put("m3ExpressiveMotion", s.m3ExpressiveMotion)
+        put("m3ExpressiveShapes", s.m3ExpressiveShapes)
 
         put("gridColumns", s.gridColumns)
         put("gridRows", s.gridRows)
@@ -728,6 +834,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         put("iconShape", s.iconShape.name)
         put("selectedIconPackId", s.selectedIconPackId)
+        put("adaptiveDarkIconMode", s.adaptiveDarkIconMode.name)
         put("themedIconsOnHome", s.themedIconsOnHome)
         put("themedIconsInDrawer", s.themedIconsInDrawer)
         put("showNotificationDots", s.showNotificationDots)
@@ -772,6 +879,29 @@ class LauncherPreferencesRepository(private val context: Context) {
         put("shakeToShuffleWallpaper", s.shakeToShuffleWallpaper)
 
         put("enabledFeatures", JSONArray(s.enabledFeatures.sorted()))
+        put("developerModeEnabled", s.developerModeEnabled)
+
+        put("oneUiEnabled", s.oneUiEnabled)
+        put("oneUiPalette", s.oneUiPalette.name)
+        put("oneUiUsePalette", s.oneUiUsePalette)
+        put("oneUiExpandableHeader", s.oneUiExpandableHeader)
+        put("oneUiSectionCards", s.oneUiSectionCards)
+        put("oneUiControls", s.oneUiControls)
+        put("oneUiSquircleIcons", s.oneUiSquircleIcons)
+        put("oneUiIconDepthEffect", s.oneUiIconDepthEffect)
+        put("oneUiAnimations", s.oneUiAnimations)
+        put("oneUiHomeStyle", s.oneUiHomeStyle)
+        put("oneUiUsePixelSearchBar", s.oneUiUsePixelSearchBar)
+        put("oneUiShowAtAGlance", s.oneUiShowAtAGlance)
+        put("oneUiHomeSearchBelowDock", s.oneUiHomeSearchBelowDock)
+        put("oneUiFrostedDock", s.oneUiFrostedDock)
+        put("oneUiFolderStyle", s.oneUiFolderStyle)
+        put("oneUiDrawerStyle", s.oneUiDrawerStyle)
+        put("oneUiBottomFinder", s.oneUiBottomFinder)
+        put("oneUiFinderSuggestions", s.oneUiFinderSuggestions)
+        put("oneUiDialogs", s.oneUiDialogs)
+        put("oneUiCornerRadiusDp", s.oneUiCornerRadiusDp.toDouble())
+        put("oneUiMotionScale", s.oneUiMotionScale.toDouble())
     }
 
     private fun decodeSettingsJson(obj: JSONObject, base: LauncherSettings): LauncherSettings {
@@ -799,6 +929,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             customWallpaperUri = customUri,
             wallpaperDim = obj.optDouble("wallpaperDim", base.wallpaperDim.toDouble()).toFloat().coerceIn(0f, 0.85f),
             wallpaperBlur = obj.optDouble("wallpaperBlur", base.wallpaperBlur.toDouble()).toFloat().coerceIn(0f, 32f),
+            blurEverywhereEnabled = obj.optBoolean("blurEverywhereEnabled", base.blurEverywhereEnabled),
+            blurRenderMode = enumOrDefault(obj.optString("blurRenderMode"), base.blurRenderMode),
+            christmasSnowEnabled = obj.optBoolean("christmasSnowEnabled", base.christmasSnowEnabled),
+            m3ExpressiveEnabled = obj.optBoolean("m3ExpressiveEnabled", base.m3ExpressiveEnabled),
+            m3ExpressiveStyle = enumOrDefault(obj.optString("m3ExpressiveStyle"), base.m3ExpressiveStyle),
+            m3ExpressiveMotion = obj.optBoolean("m3ExpressiveMotion", base.m3ExpressiveMotion),
+            m3ExpressiveShapes = obj.optBoolean("m3ExpressiveShapes", base.m3ExpressiveShapes),
 
             gridColumns = obj.optInt("gridColumns", base.gridColumns).coerceIn(3, 8),
             gridRows = obj.optInt("gridRows", base.gridRows).coerceIn(3, 9),
@@ -813,6 +950,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
             iconShape = enumOrDefault(obj.optString("iconShape"), base.iconShape),
             selectedIconPackId = obj.optString("selectedIconPackId", base.selectedIconPackId).ifBlank { "system" },
+            adaptiveDarkIconMode = enumOrDefault(obj.optString("adaptiveDarkIconMode"), base.adaptiveDarkIconMode),
             themedIconsOnHome = obj.optBoolean("themedIconsOnHome", base.themedIconsOnHome),
             themedIconsInDrawer = obj.optBoolean("themedIconsInDrawer", base.themedIconsInDrawer),
             showNotificationDots = obj.optBoolean("showNotificationDots", base.showNotificationDots),
@@ -856,7 +994,30 @@ class LauncherPreferencesRepository(private val context: Context) {
             showDrawerSortChips = obj.optBoolean("showDrawerSortChips", base.showDrawerSortChips),
             shakeToShuffleWallpaper = obj.optBoolean("shakeToShuffleWallpaper", base.shakeToShuffleWallpaper),
 
-            enabledFeatures = stringSet("enabledFeatures", base.enabledFeatures)
+            enabledFeatures = stringSet("enabledFeatures", base.enabledFeatures),
+            developerModeEnabled = obj.optBoolean("developerModeEnabled", base.developerModeEnabled),
+
+            oneUiEnabled = obj.optBoolean("oneUiEnabled", base.oneUiEnabled),
+            oneUiPalette = enumOrDefault(obj.optString("oneUiPalette"), base.oneUiPalette),
+            oneUiUsePalette = obj.optBoolean("oneUiUsePalette", base.oneUiUsePalette),
+            oneUiExpandableHeader = obj.optBoolean("oneUiExpandableHeader", base.oneUiExpandableHeader),
+            oneUiSectionCards = obj.optBoolean("oneUiSectionCards", base.oneUiSectionCards),
+            oneUiControls = obj.optBoolean("oneUiControls", base.oneUiControls),
+            oneUiSquircleIcons = obj.optBoolean("oneUiSquircleIcons", base.oneUiSquircleIcons),
+            oneUiIconDepthEffect = obj.optBoolean("oneUiIconDepthEffect", base.oneUiIconDepthEffect),
+            oneUiAnimations = obj.optBoolean("oneUiAnimations", base.oneUiAnimations),
+            oneUiHomeStyle = obj.optBoolean("oneUiHomeStyle", base.oneUiHomeStyle),
+            oneUiUsePixelSearchBar = obj.optBoolean("oneUiUsePixelSearchBar", base.oneUiUsePixelSearchBar),
+            oneUiShowAtAGlance = obj.optBoolean("oneUiShowAtAGlance", base.oneUiShowAtAGlance),
+            oneUiHomeSearchBelowDock = obj.optBoolean("oneUiHomeSearchBelowDock", base.oneUiHomeSearchBelowDock),
+            oneUiFrostedDock = obj.optBoolean("oneUiFrostedDock", base.oneUiFrostedDock),
+            oneUiFolderStyle = obj.optBoolean("oneUiFolderStyle", base.oneUiFolderStyle),
+            oneUiDrawerStyle = obj.optBoolean("oneUiDrawerStyle", base.oneUiDrawerStyle),
+            oneUiBottomFinder = obj.optBoolean("oneUiBottomFinder", base.oneUiBottomFinder),
+            oneUiFinderSuggestions = obj.optBoolean("oneUiFinderSuggestions", base.oneUiFinderSuggestions),
+            oneUiDialogs = obj.optBoolean("oneUiDialogs", base.oneUiDialogs),
+            oneUiCornerRadiusDp = obj.optDouble("oneUiCornerRadiusDp", base.oneUiCornerRadiusDp.toDouble()).toFloat().coerceIn(14f, 34f),
+            oneUiMotionScale = obj.optDouble("oneUiMotionScale", base.oneUiMotionScale.toDouble()).toFloat().coerceIn(0.5f, 1.8f)
         )
     }
 }

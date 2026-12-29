@@ -168,6 +168,12 @@ class InstalledAppsRepository(private val context: Context) {
                 isBuiltIn = true
             ),
             IconPackOption(
+                id = "online_adaptive_dark",
+                label = "Adaptive Dark Icons (Online & F-Droid)",
+                description = "Dark adaptive icons fetched from the internet for popular & F-Droid FOSS apps",
+                isBuiltIn = true
+            ),
+            IconPackOption(
                 id = "themed_monochrome",
                 label = "Material You Monochrome",
                 description = "Dynamic Pixel themed icons synced to your wallpaper palette",

@@ -3,8 +3,11 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -38,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -47,8 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LauncherPreferencesRepository
+import com.example.model.ThemeMode
 import com.example.ui.LauncherUiState
 import com.example.ui.LauncherViewModel
+import com.example.ui.theme.SettingsBadgePalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -117,37 +124,67 @@ fun BackupRestoreScreen(
         }
     }
 
+    val isDark = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
     ExpressiveSettingsScreen(
         title = "Backup & restore",
         onBack = onBack,
         modifier = Modifier.testTag("settings_backup_screen")
     ) {
         item {
+            val neutralBadge = SettingsBadgePalette.systemNeutral(isDark)
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Current Configuration",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "Export your entire Home grid, folders, widgets, dock shortcuts, custom labels, and launcher settings to a portable JSON file.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.86f)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(neutralBadge.container),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Backup,
+                                contentDescription = null,
+                                tint = neutralBadge.iconTint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Current configuration",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 18.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Export or restore your layout and settings as JSON.",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 2.dp)
                     ) {
                         BackupStatPill("${settings.gridColumns} × ${settings.gridRows} grid")
                         BackupStatPill("${uiState.homeItems.size} items")
@@ -207,79 +244,44 @@ fun BackupRestoreScreen(
         }
 
         item {
-            SettingsSectionHeader("JSON Backup Actions")
-            SettingsCardGroup {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isBusy) {
-                            val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                            exportLauncher.launch("khichadi-backup-$stamp.json")
-                        }
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                        .testTag("export_backup_button"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.UploadFile,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Export to JSON file",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Save layout grid, folders, widgets & settings",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            ExpressiveSectionLabel("JSON Backup Actions")
+        }
+        item {
+            ExpressiveSettingsRow(
+                title = "Export to JSON file",
+                subtitle = "Save layout grid, folders, widgets & settings",
+                icon = Icons.Outlined.UploadFile,
+                badgeColors = SettingsBadgePalette.desktop(isDark),
+                shape = expressiveGroupItemShape(0, 2),
+                onClick = {
+                    if (!isBusy) {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                        exportLauncher.launch("khichadi-backup-$stamp.json")
                     }
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !isBusy) {
-                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        }
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                        .testTag("import_backup_button"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Download,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Import from JSON file",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Restore a saved launcher configuration backup",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                },
+                modifier = Modifier.testTag("export_backup_button")
+            )
+        }
+        item {
+            ExpressiveSettingsRow(
+                title = "Import from JSON file",
+                subtitle = "Restore a saved launcher configuration backup",
+                icon = Icons.Outlined.Download,
+                badgeColors = SettingsBadgePalette.defaultHome(isDark),
+                shape = expressiveGroupItemShape(1, 2),
+                onClick = {
+                    if (!isBusy) {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
-                }
-            }
+                },
+                modifier = Modifier.testTag("import_backup_button")
+            )
         }
 
         item {
-            Spacer(Modifier.height(10.dp))
-            SettingsSectionHeader("JSON Inspector")
+            ExpressiveSectionLabel("JSON Inspector")
+        }
+        item {
             SettingsCardGroup {
                 Row(
                     modifier = Modifier
@@ -297,21 +299,34 @@ fun BackupRestoreScreen(
                         .testTag("toggle_json_preview_button"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Code,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
+                    val codeBadge = SettingsBadgePalette.systemNeutral(isDark)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(codeBadge.container),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Code,
+                            contentDescription = null,
+                            tint = codeBadge.iconTint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (jsonPreview == null) "Preview current JSON" else "Hide JSON preview",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 18.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Inspect or copy raw configuration JSON",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.hardware.Sensor
@@ -10,6 +12,7 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -61,6 +64,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -73,10 +77,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +90,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -138,16 +145,35 @@ import com.example.ui.components.BuiltInWidgetCard
 import com.example.ui.components.FolderIconBadge
 import com.example.ui.components.FolderOpenDialog
 import com.example.ui.components.HomeLiveHudBar
+import com.example.ui.components.LauncherItemTouchCoordinator
+import com.example.ui.components.LocalLauncherBlurConfig
+import com.example.ui.components.LocalLauncherTouchCoordinator
 import com.example.ui.components.PixelDockSearchPill
 import com.example.ui.components.QuickstepHomePopupDialog
 import com.example.ui.components.WallpaperAtmosphereOverlays
 import com.example.ui.components.WidgetPickerSheet
+import com.example.ui.components.WindowBackdropBlurEffect
 import com.example.ui.components.launcherItemGesture
+import com.example.ui.components.rememberCpuBlurredWallpaper
+import com.example.ui.theme.LocalM3ExpressiveConfig
+import com.example.ui.theme.LocalOneUiConfig
+import com.example.ui.theme.OneUi95HomeFinderPill
+import com.example.ui.theme.OneUiMotion
+import com.example.ui.theme.oneUi95GlassSurface
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private sealed class ActiveDragPayload {
     data class FromDrawer(val app: AppEntry) : ActiveDragPayload()
@@ -176,6 +202,8 @@ fun HomeLauncherScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val settings = uiState.settings
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
     val allAppsByKey = remember(uiState.installedApps) {
         uiState.installedApps.associateBy { it.componentKey }
     }
@@ -193,6 +221,7 @@ fun HomeLauncherScreen(
 
     val pagerState = rememberPagerState(pageCount = { settings.homePageCount.coerceAtLeast(1) })
     val drawerAnim = remember { Animatable(0f) } // 0 = home, 1 = drawer open
+    var drawerAnimJob by remember { mutableStateOf<Job?>(null) }
     var focusSearchOnOpen by remember { mutableStateOf(false) }
 
     val latestWallpaperSource by rememberUpdatedState(settings.wallpaperSource)
@@ -262,6 +291,7 @@ fun HomeLauncherScreen(
     var dockBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
     var removeZoneBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
     val folderBoundsMap = remember { mutableStateMapOf<String, Rect>() }
+    val touchCoordinator = remember { LauncherItemTouchCoordinator() }
 
     val isDraggingFromDrawer = activeDragPayload is ActiveDragPayload.FromDrawer
 
@@ -298,6 +328,14 @@ fun HomeLauncherScreen(
         viewModel.launchComponent(packageName, activityName)
     }
 
+    fun snapDrawerTo(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        drawerAnimJob?.cancel()
+        drawerAnimJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            drawerAnim.snapTo(clamped)
+        }
+    }
+
     fun openDrawer(focusSearch: Boolean = false, initialVelocity: Float = 0f) {
         if (openFolderId != null) {
             openFolderId = null
@@ -305,13 +343,30 @@ fun HomeLauncherScreen(
             folderAnimProgress = 0f
         }
         focusSearchOnOpen = focusSearch
+        drawerAnimJob?.cancel()
+        if (oneUi.animations) {
+            val dur = OneUiMotion.scaledDuration(320, oneUi.motionScale)
+            drawerAnimJob = scope.launch {
+                drawerAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = dur, easing = OneUiMotion.SineInOut90),
+                    initialVelocity = initialVelocity
+                )
+            }
+            return
+        }
         val stiffness = when {
             snappyDrawer -> 720f
             slowDrawer -> 240f
+            m3e.spatialMotion -> 380f
             else -> 460f
         }
-        val damping = if (bouncyDrawer) 0.70f else 0.88f
-        scope.launch {
+        val damping = when {
+            bouncyDrawer -> 0.58f
+            m3e.spatialMotion -> 0.64f
+            else -> 0.88f
+        }
+        drawerAnimJob = scope.launch {
             drawerAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
@@ -326,13 +381,30 @@ fun HomeLauncherScreen(
     fun closeDrawer(initialVelocity: Float = 0f) {
         focusSearchOnOpen = false
         viewModel.updateSearchQuery("")
+        drawerAnimJob?.cancel()
+        if (oneUi.animations) {
+            val dur = OneUiMotion.scaledDuration(260, oneUi.motionScale)
+            drawerAnimJob = scope.launch {
+                drawerAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = dur, easing = OneUiMotion.SineInOut90),
+                    initialVelocity = initialVelocity
+                )
+            }
+            return
+        }
         val stiffness = when {
             snappyDrawer -> 760f
             slowDrawer -> 260f
+            m3e.spatialMotion -> 460f
             else -> 520f
         }
-        val damping = if (bouncyDrawer) 0.78f else 0.92f
-        scope.launch {
+        val damping = when {
+            bouncyDrawer -> 0.66f
+            m3e.spatialMotion -> 0.74f
+            else -> 0.92f
+        }
+        drawerAnimJob = scope.launch {
             drawerAnim.animateTo(
                 targetValue = 0f,
                 animationSpec = spring(
@@ -360,6 +432,7 @@ fun HomeLauncherScreen(
         )
     }
 
+    CompositionLocalProvider(LocalLauncherTouchCoordinator provides touchCoordinator) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -382,13 +455,73 @@ fun HomeLauncherScreen(
             else -> settings.gridColumns
         }
 
+        // Android 12+ (API 31+) native live window behind-blur for the open App Drawer
+        // Works seamlessly with System Live Wallpaper as well as built-in/custom wallpapers.
+        val drawerBlurAllowed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            settings.android17TransparencyEnabled &&
+            settings.drawerBlurEnabled &&
+            !settings.hasFeature(LabFeature.WALL_HIDE_DRAWER_BLUR)
+        val maxWindowBlurPx = with(density) { 26.dp.toPx() }.roundToInt().coerceIn(24, 72)
+
+        LaunchedEffect(drawerBlurAllowed, maxWindowBlurPx) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@LaunchedEffect
+            val window = context.findActivity()?.window ?: return@LaunchedEffect
+            if (!drawerBlurAllowed) {
+                val lp = window.attributes
+                if (lp.blurBehindRadius != 0 || (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0) {
+                    lp.blurBehindRadius = 0
+                    lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                    window.attributes = lp
+                }
+                runCatching { window.setBackgroundBlurRadius(0) }
+                return@LaunchedEffect
+            }
+            snapshotFlow {
+                val progress = if (activeDragPayload is ActiveDragPayload.FromDrawer) {
+                    0f
+                } else {
+                    drawerAnim.value.coerceIn(0f, 1f)
+                }
+                (progress * maxWindowBlurPx).roundToInt()
+            }
+                .distinctUntilChanged()
+                .collect { radiusPx ->
+                    if (radiusPx > 0) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                        val lp = window.attributes
+                        if (lp.blurBehindRadius != radiusPx) {
+                            lp.blurBehindRadius = radiusPx
+                            window.attributes = lp
+                        }
+                        runCatching { window.setBackgroundBlurRadius(radiusPx) }
+                    } else {
+                        val lp = window.attributes
+                        if (lp.blurBehindRadius != 0 || (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0) {
+                            lp.blurBehindRadius = 0
+                            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                            window.attributes = lp
+                        }
+                        runCatching { window.setBackgroundBlurRadius(0) }
+                    }
+                }
+        }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val window = context.findActivity()?.window ?: return@onDispose
+                    val lp = window.attributes
+                    if (lp.blurBehindRadius != 0 || (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0) {
+                        lp.blurBehindRadius = 0
+                        lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                        window.attributes = lp
+                    }
+                    runCatching { window.setBackgroundBlurRadius(0) }
+                }
+            }
+        }
+
         val hoveredTarget by remember(
-            activeDragPayload,
-            dragFingerInRoot,
-            gridBoundsInRoot,
-            dockBoundsInRoot,
-            removeZoneBoundsInRoot,
-            pagerState.currentPage,
             effectiveGridColumns,
             effectiveGridRows,
             settings.hotseatCount,
@@ -479,13 +612,15 @@ fun HomeLauncherScreen(
                     }
                     focusSearchOnOpen = false
                     viewModel.updateSearchQuery("")
-                    scope.launch { drawerAnim.snapTo(0f) }
+                    snapDrawerTo(0f)
                 }
             }
             activeDragPayload = null
         }
 
-        // 1. Wallpaper Layer (Zero-lag static blur crossfade via graphicsLayer)
+        // 1. Wallpaper Layer (Zero-lag CPU + GPU hybrid blur crossfade via graphicsLayer)
+        val hasOverlaySheet = showHomeMenu || showWidgetPicker || selectedAppForSheet != null ||
+            pickAppTargetSlot != null || pickAppForFolderId != null || editingNoteWidget != null
         WallpaperBackdrop(
             settings = settings,
             pageOffsetProvider = {
@@ -495,6 +630,8 @@ fun HomeLauncherScreen(
             drawerProgressProvider = {
                 if (isDraggingFromDrawer) 0f else drawerAnim.value.coerceIn(0f, 1f)
             },
+            folderProgressProvider = { folderAnimProgress.coerceIn(0f, 1f) },
+            hasModalOverlay = hasOverlaySheet,
             focusDimActive = uiState.focusDimActive
         )
 
@@ -522,17 +659,23 @@ fun HomeLauncherScreen(
                     val velocityTracker = VelocityTracker()
                     detectVerticalDragGestures(
                         onDragStart = {
-                            allowVerticalDrag = (currentOpenFolderId == null && activeDragPayload == null)
+                            allowVerticalDrag = (
+                                currentOpenFolderId == null &&
+                                    activeDragPayload == null &&
+                                    !touchCoordinator.isItemLongPressOrDragActive
+                                )
                             totalDragY = 0f
                             velocityTracker.resetTracking()
                         },
                         onVerticalDrag = { change, dragAmount ->
-                            if (!allowVerticalDrag) return@detectVerticalDragGestures
+                            if (!allowVerticalDrag || activeDragPayload != null || touchCoordinator.isItemLongPressOrDragActive) {
+                                return@detectVerticalDragGestures
+                            }
                             totalDragY += dragAmount
                             velocityTracker.addPosition(change.uptimeMillis, Offset(0f, totalDragY))
                             if (settings.swipeUpToOpenDrawer && totalDragY < 0f) {
                                 val next = (-totalDragY / dragRangePx).coerceIn(0f, 1f)
-                                scope.launch { drawerAnim.snapTo(next) }
+                                snapDrawerTo(next)
                             }
                         },
                         onDragEnd = {
@@ -562,13 +705,21 @@ fun HomeLauncherScreen(
                 .pointerInput(settings.doubleTapAction, guardMenuToEdit, isEditMode) {
                     detectTapGestures(
                         onLongPress = {
-                            if (currentOpenFolderId == null && (!guardMenuToEdit || isEditMode)) {
+                            if (currentOpenFolderId == null &&
+                                activeDragPayload == null &&
+                                selectedAppForSheet == null &&
+                                !touchCoordinator.shouldBlockBackgroundGesture() &&
+                                (!guardMenuToEdit || isEditMode)
+                            ) {
                                 if (settings.hapticFeedback) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 showHomeMenu = true
                             }
                         },
                         onDoubleTap = {
-                            if (currentOpenFolderId != null) return@detectTapGestures
+                            if (currentOpenFolderId != null ||
+                                activeDragPayload != null ||
+                                touchCoordinator.shouldBlockBackgroundGesture()
+                            ) return@detectTapGestures
                             when (settings.doubleTapAction) {
                                 DoubleTapAction.NONE -> Unit
                                 DoubleTapAction.OPEN_SETTINGS -> onNavigateToSettings("settings")
@@ -588,62 +739,8 @@ fun HomeLauncherScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Drag-to-Remove Target Bar (appears while dragging an existing Home item)
-                AnimatedVisibility(
-                    visible = activeDragPayload is ActiveDragPayload.FromHome,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    val isRemoveHovered = hoveredTarget == HoveredDropTarget.RemoveZone
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 48.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = when {
-                                isRemoveHovered -> MaterialTheme.colorScheme.errorContainer
-                                settings.android17TransparencyEnabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                            tonalElevation = 4.dp,
-                            modifier = Modifier
-                                .onGloballyPositioned { removeZoneBoundsInRoot = it.boundsInRoot() }
-                                .testTag("home_remove_drop_zone")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Remove from Home",
-                                    tint = if (isRemoveHovered) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Remove",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isRemoveHovered) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Edit Mode Banner
-                AnimatedVisibility(visible = isEditMode && activeDragPayload == null) {
+                // Edit Mode Banner (keeps steady height during active drag so grid never shifts)
+                AnimatedVisibility(visible = isEditMode) {
                     Surface(
                         shape = CircleShape,
                         color = if (settings.android17TransparencyEnabled) {
@@ -654,6 +751,7 @@ fun HomeLauncherScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .alpha(if (activeDragPayload == null) 1f else 0f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -662,9 +760,9 @@ fun HomeLauncherScreen(
                         ) {
                             Text(
                                 text = if (movingItemId != null) {
-                                    "Tap any slot to move or merge into folder"
+                                    "Drag icon or tap any slot to place"
                                 } else {
-                                    "Edit mode: Tap empty slot or drag icons"
+                                    "Drag any app to rearrange · Tap + to add"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -684,9 +782,10 @@ fun HomeLauncherScreen(
                     }
                 }
 
-                // Multi-page Pixel Home Workspace
+                // Multi-page Pixel Home Workspace (beyondViewportPageCount keeps source page pointer alive during edge-drag page turns)
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 2,
                     userScrollEnabled = activeDragPayload == null && openFolderId == null,
                     modifier = Modifier
                         .weight(1f)
@@ -726,7 +825,8 @@ fun HomeLauncherScreen(
                                 bottom = if (isCompactHeight) 2.dp else 8.dp
                             )
                     ) {
-                        if (pageIndex == 0) {
+                        // Live HUD (Khichadi mode) and At a Glance (optional mix-in on One UI Home)
+                        if (pageIndex == 0 && !oneUi.homeStyle) {
                             HomeLiveHudBar(
                                 settings = settings,
                                 currentPage = pagerState.currentPage,
@@ -734,8 +834,7 @@ fun HomeLauncherScreen(
                             )
                         }
 
-                        // Pixel At A Glance on Page 0
-                        if (pageIndex == 0 && settings.showAtAGlance) {
+                        if (pageIndex == 0 && settings.showAtAGlance && (!oneUi.homeStyle || oneUi.showAtAGlance)) {
                             AtAGlanceHeader(
                                 showBattery = settings.atAGlanceShowBattery,
                                 customGreeting = settings.atAGlanceCustomGreeting,
@@ -818,9 +917,12 @@ fun HomeLauncherScreen(
                                 }
                             },
                             onLongPressMenuApp = { shortcut ->
-                                val entry = allAppsByKey[shortcut.componentKey]
-                                if (entry != null) {
-                                    selectedAppForSheet = entry to shortcut
+                                if (activeDragPayload == null) {
+                                    showHomeMenu = false
+                                    val entry = allAppsByKey[shortcut.componentKey]
+                                    if (entry != null) {
+                                        selectedAppForSheet = entry to shortcut
+                                    }
                                 }
                             },
                             onTapFolder = { folder ->
@@ -838,7 +940,8 @@ fun HomeLauncherScreen(
                                 }
                             },
                             onLongPressMenuFolder = { folder ->
-                                if (!settings.lockLayout) {
+                                if (activeDragPayload == null && !settings.lockLayout) {
+                                    showHomeMenu = false
                                     movingItemId = folder.id
                                     isEditMode = true
                                 }
@@ -851,12 +954,16 @@ fun HomeLauncherScreen(
                                 }
                             },
                             onLongPressMenuWidget = { widget ->
-                                if (!settings.lockLayout) {
+                                if (activeDragPayload == null && !settings.lockLayout) {
+                                    showHomeMenu = false
                                     movingItemId = widget.id
                                     isEditMode = true
                                 }
                             },
                             onDragStartItem = { item, pos ->
+                                showHomeMenu = false
+                                selectedAppForSheet = null
+                                movingItemId = null
                                 activeDragPayload = ActiveDragPayload.FromHome(item)
                                 dragFingerInRoot = pos
                             },
@@ -866,6 +973,9 @@ fun HomeLauncherScreen(
                             onDragEndItem = { pos ->
                                 dragFingerInRoot = pos
                                 activeDragPayload?.let { handleDrop(it, hoveredTarget) }
+                            },
+                            onDragCancelItem = {
+                                activeDragPayload = null
                             },
                             onRemoveItem = { viewModel.removeHomeItem(it) },
                             modifier = Modifier.weight(1f)
@@ -885,25 +995,43 @@ fun HomeLauncherScreen(
                     ) {
                         repeat(pagerState.pageCount) { idx ->
                             val active = idx == pagerState.currentPage
-                            val dotW = if (active && pillPageIndicator) 18.dp else if (active) 7.dp else 5.dp
-                            val dotH = if (active) 7.dp else 5.dp
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .width(dotW)
-                                    .height(dotH)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (active) Color.White else Color.White.copy(alpha = 0.42f)
-                                    )
-                                    .then(
-                                        if (tapDotsSwitchPage) {
-                                            Modifier.clickable {
-                                                scope.launch { pagerState.animateScrollToPage(idx) }
-                                            }
-                                        } else Modifier
-                                    )
-                            )
+                            if (oneUi.homeStyle && idx == 0) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Home,
+                                    contentDescription = "Home page",
+                                    tint = if (active) Color.White else Color.White.copy(alpha = 0.48f),
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .size(if (active) 13.dp else 11.dp)
+                                        .then(
+                                            if (tapDotsSwitchPage) {
+                                                Modifier.clickable {
+                                                    scope.launch { pagerState.animateScrollToPage(0) }
+                                                }
+                                            } else Modifier
+                                        )
+                                )
+                            } else {
+                                val dotW = if (active && pillPageIndicator) 18.dp else if (active) 7.dp else 5.dp
+                                val dotH = if (active) 7.dp else 5.dp
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .width(dotW)
+                                        .height(dotH)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (active) Color.White else Color.White.copy(alpha = 0.42f)
+                                        )
+                                        .then(
+                                            if (tapDotsSwitchPage) {
+                                                Modifier.clickable {
+                                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                                }
+                                            } else Modifier
+                                        )
+                                )
+                            }
                         }
                         if (!settings.showDockSearchBar) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -983,6 +1111,7 @@ fun HomeLauncherScreen(
                                                     key = item.id,
                                                     dragEnabled = !settings.lockLayout && (!requireEditToDrag || isEditMode),
                                                     hapticEnabled = settings.hapticFeedback,
+                                                    immediateDrag = isEditMode,
                                                     onTap = {
                                                         val moving = movingItemId
                                                         if (moving != null) {
@@ -997,11 +1126,15 @@ fun HomeLauncherScreen(
                                                         }
                                                     },
                                                     onLongPressMenu = {
-                                                        if (app != null) {
+                                                        if (activeDragPayload == null && app != null) {
+                                                            showHomeMenu = false
                                                             selectedAppForSheet = app to item
                                                         }
                                                     },
                                                     onDragStart = { pos ->
+                                                        showHomeMenu = false
+                                                        selectedAppForSheet = null
+                                                        movingItemId = null
                                                         activeDragPayload = ActiveDragPayload.FromHome(item)
                                                         dragFingerInRoot = pos
                                                     },
@@ -1050,6 +1183,7 @@ fun HomeLauncherScreen(
                                                     key = item.id,
                                                     dragEnabled = !settings.lockLayout && (!requireEditToDrag || isEditMode),
                                                     hapticEnabled = settings.hapticFeedback,
+                                                    immediateDrag = isEditMode,
                                                     onTap = {
                                                         val moving = movingItemId
                                                         if (moving != null) {
@@ -1065,12 +1199,16 @@ fun HomeLauncherScreen(
                                                         }
                                                     },
                                                     onLongPressMenu = {
-                                                        if (!settings.lockLayout) {
+                                                        if (activeDragPayload == null && !settings.lockLayout) {
+                                                            showHomeMenu = false
                                                             movingItemId = item.id
                                                             isEditMode = true
                                                         }
                                                     },
                                                     onDragStart = { pos ->
+                                                        showHomeMenu = false
+                                                        selectedAppForSheet = null
+                                                        movingItemId = null
                                                         activeDragPayload = ActiveDragPayload.FromHome(item)
                                                         dragFingerInRoot = pos
                                                     },
@@ -1208,8 +1346,138 @@ fun HomeLauncherScreen(
                 }
 
                 val showSearchPill = settings.showDockSearchBar && !(hideDockSearchInEdit && isEditMode)
-                if (isCompactHeight) {
-                    // Phone landscape: combine Search Pill + Hotseat Dock into a sleek unified bottom bar
+                if (oneUi.homeStyle) {
+                    // Samsung One UI Home Bottom Area:
+                    // Normal full dock-width Finder bar (or Pixel search bar if mixed in), optional frosted dock tray,
+                    // and configurable position (above dock by default, or below dock).
+                    val dockMaxWidth = if (isTablet) 640.dp else 540.dp
+
+                    @Composable
+                    fun OneUiSearchBar(searchModifier: Modifier, compact: Boolean) {
+                        if (oneUi.usePixelSearchBar) {
+                            ConfiguredSearchPill(
+                                pillModifier = searchModifier,
+                                compact = compact
+                            )
+                        } else {
+                            OneUi95HomeFinderPill(
+                                onSearchClick = { openDrawer(focusSearch = true) },
+                                onVoiceClick = {
+                                    if (!viewModel.openVoiceSearch()) {
+                                        openDrawer(focusSearch = true)
+                                    }
+                                },
+                                showVoice = settings.searchBarShowVoice,
+                                transparent = settings.android17TransparencyEnabled,
+                                modifier = searchModifier
+                            )
+                        }
+                    }
+
+                    @Composable
+                    fun OneUiDockSection(
+                        containerModifier: Modifier,
+                        slotHeightDp: androidx.compose.ui.unit.Dp,
+                        iconSizeDp: androidx.compose.ui.unit.Dp
+                    ) {
+                        if (oneUi.frostedDock) {
+                            Box(
+                                modifier = containerModifier
+                                    .oneUi95GlassSurface(
+                                        shape = RoundedCornerShape(28.dp),
+                                        fillColor = if (settings.android17TransparencyEnabled) {
+                                            Color(0xFF141822).copy(alpha = 0.42f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+                                        },
+                                        topHighlightAlpha = 0.36f,
+                                        bottomBorderAlpha = 0.14f
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                HotseatDockRow(
+                                    rowModifier = Modifier.fillMaxWidth(),
+                                    slotHeightDp = slotHeightDp,
+                                    iconSizeDp = iconSizeDp
+                                )
+                            }
+                        } else {
+                            HotseatDockRow(
+                                rowModifier = containerModifier,
+                                slotHeightDp = slotHeightDp,
+                                iconSizeDp = iconSizeDp
+                            )
+                        }
+                    }
+
+                    if (isCompactHeight) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+                        ) {
+                            if (showSearchPill) {
+                                OneUiSearchBar(
+                                    searchModifier = if (settings.showHotseat) {
+                                        Modifier.weight(1f).widthIn(max = 360.dp)
+                                    } else {
+                                        Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                                    },
+                                    compact = true
+                                )
+                            }
+                            if (settings.showHotseat) {
+                                OneUiDockSection(
+                                    containerModifier = if (showSearchPill) {
+                                        Modifier.weight(1.35f)
+                                    } else {
+                                        Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                                    },
+                                    slotHeightDp = 50.dp,
+                                    iconSizeDp = (44f * settings.iconScale).dp
+                                )
+                            }
+                        }
+                    } else {
+                        @Composable
+                        fun RenderOneUiSearch() {
+                            if (showSearchPill) {
+                                OneUiSearchBar(
+                                    searchModifier = Modifier
+                                        .widthIn(max = dockMaxWidth)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    compact = false
+                                )
+                            }
+                        }
+
+                        @Composable
+                        fun RenderOneUiDock() {
+                            if (settings.showHotseat) {
+                                OneUiDockSection(
+                                    containerModifier = Modifier
+                                        .widthIn(max = dockMaxWidth)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    slotHeightDp = if (isTablet) 70.dp else 66.dp,
+                                    iconSizeDp = ((if (isTablet) 60f else 56f) * settings.iconScale).dp
+                                )
+                            }
+                        }
+
+                        if (oneUi.homeSearchBelowDock) {
+                            RenderOneUiDock()
+                            RenderOneUiSearch()
+                        } else {
+                            RenderOneUiSearch()
+                            RenderOneUiDock()
+                        }
+                    }
+                } else if (isCompactHeight) {
+                    // Phone landscape (Khichdi Launcher v2.2.1 Classic)
                     if (settings.showHotseat || showSearchPill) {
                         Row(
                             modifier = Modifier
@@ -1376,9 +1644,14 @@ fun HomeLauncherScreen(
                     closeDrawer()
                 },
                 onLongPressApp = { app ->
-                    selectedAppForSheet = app to null
+                    if (activeDragPayload == null) {
+                        showHomeMenu = false
+                        selectedAppForSheet = app to null
+                    }
                 },
                 onDragStartApp = { app, pos ->
+                    showHomeMenu = false
+                    selectedAppForSheet = null
                     activeDragPayload = ActiveDragPayload.FromDrawer(app)
                     dragFingerInRoot = pos
                 },
@@ -1389,13 +1662,16 @@ fun HomeLauncherScreen(
                     dragFingerInRoot = pos
                     activeDragPayload?.let { handleDrop(it, hoveredTarget) }
                 },
+                onDragCancelApp = {
+                    activeDragPayload = null
+                },
                 onDragDrawerDelta = { deltaY ->
                     val next = (drawerAnim.value - (deltaY / dragRangePx)).coerceIn(0f, 1f)
-                    scope.launch { drawerAnim.snapTo(next) }
+                    snapDrawerTo(next)
                 },
                 onDragDrawerEnd = { velocity ->
                     val normVel = (-velocity.y / dragRangePx).coerceIn(-8f, 8f)
-                    if (velocity.y > 600f || drawerAnim.value < 0.72f) {
+                    if (velocity.y > 550f || drawerAnim.value < 0.72f) {
                         closeDrawer(initialVelocity = normVel.coerceAtMost(0f))
                     } else {
                         openDrawer(focusSearch = false, initialVelocity = normVel.coerceAtLeast(0f))
@@ -1431,31 +1707,93 @@ fun HomeLauncherScreen(
                             translationY = screenHeightPx * 1.05f
                         } else {
                             val p = drawerAnim.value.coerceIn(0f, 1f)
-                            val scale = 0.94f + (0.06f * p)
-                            scaleX = scale
-                            scaleY = scale
-                            transformOrigin = TransformOrigin(0.5f, 0.85f)
-                            translationY = if (fadeOnlyDrawer) 0f else (1f - p) * (screenHeightPx * 0.88f)
-                            alpha = (p * 3.0f).coerceIn(0f, 1f)
+                            if (oneUi.drawerStyle) {
+                                val scale = 0.90f + (0.10f * p)
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin.Center
+                                translationY = if (fadeOnlyDrawer) 0f else (1f - p) * (screenHeightPx * 0.08f)
+                                alpha = (p * 1.6f).coerceIn(0f, 1f)
+                            } else {
+                                val scale = 0.94f + (0.06f * p)
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(0.5f, 0.85f)
+                                translationY = if (fadeOnlyDrawer) 0f else (1f - p) * (screenHeightPx * 0.88f)
+                                alpha = (p * 3.0f).coerceIn(0f, 1f)
+                            }
                         }
                     }
             )
         }
 
-        // 4. Floating Dragged Icon Ghost Layer (renders above Home & Dock under the finger)
+        // 4A. Floating Drag-to-Remove Target Bar Overlay (zero layout shift on the Home grid)
+        AnimatedVisibility(
+            visible = activeDragPayload is ActiveDragPayload.FromHome,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .zIndex(3.5f)
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 8.dp)
+        ) {
+            val isRemoveHovered = hoveredTarget == HoveredDropTarget.RemoveZone
+            Surface(
+                shape = CircleShape,
+                color = when {
+                    isRemoveHovered -> MaterialTheme.colorScheme.errorContainer
+                    settings.android17TransparencyEnabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .onGloballyPositioned { removeZoneBoundsInRoot = it.boundsInRoot() }
+                    .testTag("home_remove_drop_zone")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Remove from Home",
+                        tint = if (isRemoveHovered) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Remove",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isRemoveHovered) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
+
+        // 4B. Floating Dragged Icon Ghost Layer (pure GPU graphicsLayer translation = zero-lag 120fps tracking)
         activeDragPayload?.let { payload ->
             val iconSizePx = with(LocalDensity.current) { 62.dp.toPx() }
             val liftOffsetPx = with(LocalDensity.current) { 26.dp.toPx() }
             Box(
                 modifier = Modifier
-                    .zIndex(3f)
-                    .offset {
-                        IntOffset(
-                            (dragFingerInRoot.x - iconSizePx / 2f).roundToInt(),
-                            (dragFingerInRoot.y - iconSizePx / 2f - liftOffsetPx).roundToInt()
-                        )
+                    .zIndex(4f)
+                    .graphicsLayer {
+                        val pos = dragFingerInRoot
+                        translationX = pos.x - iconSizePx / 2f
+                        translationY = pos.y - iconSizePx / 2f - liftOffsetPx
+                        scaleX = 1.15f
+                        scaleY = 1.15f
                     }
-                    .scale(1.16f)
             ) {
                 when (payload) {
                     is ActiveDragPayload.FromDrawer -> {
@@ -1563,6 +1901,7 @@ fun HomeLauncherScreen(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
         )
+    }
     }
 
     // App Long-press Action Sheet
@@ -1700,8 +2039,11 @@ private fun WallpaperBackdrop(
     settings: LauncherSettings,
     pageOffsetProvider: () -> Float,
     drawerProgressProvider: () -> Float,
+    folderProgressProvider: () -> Float = { 0f },
+    hasModalOverlay: Boolean = false,
     focusDimActive: Boolean
 ) {
+    val blurConfig = LocalLauncherBlurConfig.current
     val extraBlur = settings.hasFeature(LabFeature.WALL_EXTRA_BLUR_28DP)
     val noCrossfade = settings.hasFeature(LabFeature.ANIM_DISABLE_WALLPAPER_CROSSFADE)
     val noStaticZoom = settings.hasFeature(LabFeature.WALL_STATIC_NO_ZOOM)
@@ -1709,17 +2051,58 @@ private fun WallpaperBackdrop(
     val hideDrawerBlur = settings.hasFeature(LabFeature.WALL_HIDE_DRAWER_BLUR)
 
     val effectiveBlurDp = settings.wallpaperBlur + if (extraBlur) 12f else 0f
-    val staticBlurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5f) {
+    val staticGpuBlurModifier = if (blurConfig.useGpuBlur && effectiveBlurDp > 0.5f) {
         Modifier.blur(effectiveBlurDp.dp)
     } else {
         Modifier
     }
+    val staticCpuBlurBitmap = rememberCpuBlurredWallpaper(
+        source = settings.wallpaperSource,
+        customUri = settings.customWallpaperUri,
+        radiusDp = effectiveBlurDp,
+        enabled = blurConfig.useCpuBlur && effectiveBlurDp > 0.5f
+    )
+    val overlayBlurEnabled = !hideDrawerBlur &&
+        blurConfig.active &&
+        (settings.drawerBlurEnabled || settings.blurEverywhereEnabled)
+    val overlayCpuBlurBitmap = rememberCpuBlurredWallpaper(
+        source = settings.wallpaperSource,
+        customUri = settings.customWallpaperUri,
+        radiusDp = 22f,
+        enabled = overlayBlurEnabled && blurConfig.useCpuBlur
+    )
+
+    // Real-time Android 12+ OS Window Backdrop Blur for System Live Wallpaper when drawer/folder/modal opens
+    val modalOverlayBlurTarget by remember(hasModalOverlay, effectiveBlurDp, overlayBlurEnabled, settings.wallpaperSource) {
+        derivedStateOf {
+            if (!overlayBlurEnabled || settings.wallpaperSource != WallpaperSource.SYSTEM_TRANSPARENT) {
+                0
+            } else {
+                val dynamicFactor = maxOf(
+                    drawerProgressProvider().coerceIn(0f, 1f),
+                    folderProgressProvider().coerceIn(0f, 1f),
+                    if (hasModalOverlay) 0.72f else 0f
+                )
+                val basePx = (effectiveBlurDp * 2.2f).roundToInt()
+                val overlayPx = (dynamicFactor * 44f).roundToInt()
+                (basePx + overlayPx).coerceIn(0, 72)
+            }
+        }
+    }
+    WindowBackdropBlurEffect(
+        blurRadiusPx = modalOverlayBlurTarget,
+        enabled = overlayBlurEnabled && settings.wallpaperSource == WallpaperSource.SYSTEM_TRANSPARENT
+    )
+
     val monoFilter = remember(monoWallpaper) {
         if (monoWallpaper) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
     }
 
     @Composable
-    fun WallpaperImageLayer(extraModifier: Modifier) {
+    fun WallpaperImageLayer(
+        extraModifier: Modifier,
+        cpuBlurredOverride: androidx.compose.ui.graphics.ImageBitmap? = null
+    ) {
         Crossfade(
             targetState = settings.wallpaperSource,
             animationSpec = tween(durationMillis = if (noCrossfade) 0 else 320),
@@ -1734,7 +2117,7 @@ private fun WallpaperBackdrop(
                 .fillMaxSize()
                 .graphicsLayer {
                     val zoomBonus = if (settings.wallpaperZoomOnDrawer) {
-                        drawerProgressProvider().coerceIn(0f, 1f) * 0.08f
+                        maxOf(drawerProgressProvider(), folderProgressProvider()).coerceIn(0f, 1f) * 0.08f
                     } else {
                         0f
                     }
@@ -1746,55 +2129,59 @@ private fun WallpaperBackdrop(
                 }
                 .then(extraModifier)
 
-            when (source) {
-                WallpaperSource.SYSTEM_TRANSPARENT -> {
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Transparent))
-                }
-                WallpaperSource.PIXEL_CANYON -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_pixel_canyon),
-                        contentDescription = "Pixel Canyon wallpaper",
-                        contentScale = ContentScale.Crop,
-                        colorFilter = monoFilter,
-                        modifier = parallaxModifier
-                    )
-                }
-                WallpaperSource.PIXEL_BLOOM -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_pixel_bloom),
-                        contentDescription = "Pixel Bloom wallpaper",
-                        contentScale = ContentScale.Crop,
-                        colorFilter = monoFilter,
-                        modifier = parallaxModifier
-                    )
-                }
-                WallpaperSource.PIXEL_OBSIDIAN -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_pixel_obsidian),
-                        contentDescription = "Pixel Obsidian wallpaper",
-                        contentScale = ContentScale.Crop,
-                        colorFilter = monoFilter,
-                        modifier = parallaxModifier
-                    )
-                }
-                WallpaperSource.CUSTOM_PHOTO -> {
-                    val uri = settings.customWallpaperUri?.let { Uri.parse(it) }
-                    if (uri != null) {
-                        AsyncImage(
-                            model = uri,
-                            contentDescription = "Custom wallpaper",
-                            contentScale = ContentScale.Crop,
-                            colorFilter = monoFilter,
-                            modifier = parallaxModifier
-                        )
-                    } else {
+            if (cpuBlurredOverride != null && source != WallpaperSource.SYSTEM_TRANSPARENT) {
+                Image(
+                    bitmap = cpuBlurredOverride,
+                    contentDescription = "CPU blurred wallpaper",
+                    contentScale = ContentScale.Crop,
+                    colorFilter = monoFilter,
+                    modifier = parallaxModifier
+                )
+            } else {
+                when (source) {
+                    WallpaperSource.SYSTEM_TRANSPARENT -> {
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Transparent))
+                    }
+                    WallpaperSource.PIXEL_CANYON -> {
                         Image(
                             painter = painterResource(id = R.drawable.img_wallpaper_pixel_canyon),
-                            contentDescription = "Fallback wallpaper",
+                            contentDescription = "Pixel Canyon wallpaper",
                             contentScale = ContentScale.Crop,
                             colorFilter = monoFilter,
                             modifier = parallaxModifier
                         )
+                    }
+                    WallpaperSource.PIXEL_BLOOM -> {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_wallpaper_pixel_bloom),
+                            contentDescription = "Pixel Bloom wallpaper",
+                            contentScale = ContentScale.Crop,
+                            colorFilter = monoFilter,
+                            modifier = parallaxModifier
+                        )
+                    }
+                    WallpaperSource.PIXEL_OBSIDIAN -> {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_wallpaper_pixel_obsidian),
+                            contentDescription = "Pixel Obsidian wallpaper",
+                            contentScale = ContentScale.Crop,
+                            colorFilter = monoFilter,
+                            modifier = parallaxModifier
+                        )
+                    }
+                    WallpaperSource.CUSTOM_PHOTO -> {
+                        val uri = settings.customWallpaperUri?.let { Uri.parse(it) }
+                        if (uri != null) {
+                            AsyncImage(
+                                model = uri,
+                                contentDescription = "Custom wallpaper",
+                                contentScale = ContentScale.Crop,
+                                colorFilter = monoFilter,
+                                modifier = parallaxModifier
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize().background(Color.Transparent))
+                        }
                     }
                 }
             }
@@ -1802,24 +2189,34 @@ private fun WallpaperBackdrop(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Base Wallpaper Layer
-        WallpaperImageLayer(extraModifier = staticBlurModifier)
+        // Base Wallpaper Layer (GPU RenderEffect or CPU StackBlur)
+        WallpaperImageLayer(
+            extraModifier = staticGpuBlurModifier,
+            cpuBlurredOverride = staticCpuBlurBitmap
+        )
 
-        // Statically Pre-Blurred Overlay faded smoothly via cached outer graphicsLayer alpha (zero shader rebuilds)
-        if (!hideDrawerBlur &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            settings.android17TransparencyEnabled &&
-            settings.drawerBlurEnabled &&
-            settings.wallpaperSource != WallpaperSource.SYSTEM_TRANSPARENT
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = drawerProgressProvider().coerceIn(0f, 1f)
-                    }
-            ) {
-                WallpaperImageLayer(extraModifier = Modifier.blur(20.dp))
+        // Statically Pre-Blurred Overlay faded smoothly via graphicsLayer alpha for Drawer, Folders & Dialogs
+        if (overlayBlurEnabled && settings.wallpaperSource != WallpaperSource.SYSTEM_TRANSPARENT) {
+            val useGpuOverlay = blurConfig.useGpuBlur
+            val useCpuOverlay = blurConfig.useCpuBlur && overlayCpuBlurBitmap != null
+            if (useGpuOverlay || useCpuOverlay) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val overlayP = maxOf(
+                                drawerProgressProvider().coerceIn(0f, 1f),
+                                folderProgressProvider().coerceIn(0f, 1f),
+                                if (hasModalOverlay) 0.78f else 0f
+                            )
+                            alpha = overlayP
+                        }
+                ) {
+                    WallpaperImageLayer(
+                        extraModifier = if (useGpuOverlay) Modifier.blur(22.dp) else Modifier,
+                        cpuBlurredOverride = if (useCpuOverlay) overlayCpuBlurBitmap else null
+                    )
+                }
             }
         }
 
@@ -1917,6 +2314,7 @@ private fun HomeGridArea(
     onDragStartItem: (HomeItem, Offset) -> Unit,
     onDragMoveItem: (Offset) -> Unit,
     onDragEndItem: (Offset) -> Unit,
+    onDragCancelItem: () -> Unit,
     onRemoveItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2019,6 +2417,7 @@ private fun HomeGridArea(
 
         // Render Home items (Apps, Folders, Widgets) mapped safely to current orientation slots
         displaySlots.forEach { (item, pos) ->
+            key(item.id) {
             val dispRow = pos.first
             val dispCol = pos.second
             val isMoving = item.id == movingItemId
@@ -2055,12 +2454,13 @@ private fun HomeGridArea(
                                 key = item.id,
                                 dragEnabled = effectiveDragEnabled,
                                 hapticEnabled = settings.hapticFeedback,
+                                immediateDrag = isEditMode,
                                 onTap = { onTapApp(item) },
                                 onLongPressMenu = { onLongPressMenuApp(item) },
                                 onDragStart = { p -> onDragStartItem(item, p) },
                                 onDragMove = onDragMoveItem,
                                 onDragEnd = onDragEndItem,
-                                onDragCancel = {}
+                                onDragCancel = onDragCancelItem
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2135,12 +2535,13 @@ private fun HomeGridArea(
                                 key = item.id,
                                 dragEnabled = effectiveDragEnabled,
                                 hapticEnabled = settings.hapticFeedback,
+                                immediateDrag = isEditMode,
                                 onTap = { onTapFolder(item) },
                                 onLongPressMenu = { onLongPressMenuFolder(item) },
                                 onDragStart = { p -> onDragStartItem(item, p) },
                                 onDragMove = onDragMoveItem,
                                 onDragEnd = onDragEndItem,
-                                onDragCancel = {}
+                                onDragCancel = onDragCancelItem
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2194,12 +2595,13 @@ private fun HomeGridArea(
                                 key = item.id,
                                 dragEnabled = effectiveDragEnabled,
                                 hapticEnabled = settings.hapticFeedback,
+                                immediateDrag = isEditMode,
                                 onTap = { onTapWidget(item) },
                                 onLongPressMenu = { onLongPressMenuWidget(item) },
                                 onDragStart = { pos -> onDragStartItem(item, pos) },
                                 onDragMove = onDragMoveItem,
                                 onDragEnd = onDragEndItem,
-                                onDragCancel = {}
+                                onDragCancel = onDragCancelItem
                             )
                     ) {
                         BuiltInWidgetCard(
@@ -2231,6 +2633,7 @@ private fun HomeGridArea(
                         }
                     }
                 }
+            }
             }
         }
     }

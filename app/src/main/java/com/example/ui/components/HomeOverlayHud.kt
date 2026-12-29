@@ -199,20 +199,20 @@ private fun HudTelemetryChip(text: String, transparent: Boolean) {
     Surface(
         shape = CircleShape,
         color = if (transparent) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.84f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.secondaryContainer
         },
-        tonalElevation = 2.dp
+        tonalElevation = 3.dp
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             ),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }

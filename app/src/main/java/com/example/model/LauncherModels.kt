@@ -1,11 +1,24 @@
 package com.example.model
 
 import android.graphics.drawable.Drawable
+import android.os.Build
 
 enum class ThemeMode(val label: String) {
     SYSTEM("Follow system"),
     LIGHT("Light"),
     DARK("Dark")
+}
+
+enum class BlurRenderMode(val label: String, val subtitle: String) {
+    HYBRID_AUTO("Auto (CPU + GPU)", "Hardware RenderEffect + fast CPU StackBlur everywhere"),
+    CPU_ENHANCED("CPU Enhanced", "Multi-pass CPU StackBlur on all Android versions"),
+    GPU_NATIVE("GPU Native", "Hardware RenderEffect blur (Android 12+)")
+}
+
+enum class M3ExpressiveStyle(val label: String, val subtitle: String) {
+    EXPRESSIVE("Expressive", "Full Material 3 Expressive shapes, physics & emphasized type"),
+    VIBRANT("Vibrant", "Extra-punchy tonal contrast, bold accents & playful spring motion"),
+    CLASSIC("Balanced", "Classic standard Material 3 look with restrained motion")
 }
 
 enum class AccentSeed(val label: String) {
@@ -16,11 +29,20 @@ enum class AccentSeed(val label: String) {
     AMOLED_MONO("AMOLED Mono")
 }
 
+enum class OneUiColorPalette(val label: String, val subtitle: String) {
+    GALAXY_BLUE("Galaxy Blue", "Signature Samsung One UI blue (#0381FE)"),
+    TITANIUM_ICE("Titanium Ice", "Flagship Galaxy S titanium cobalt"),
+    GALAXY_MINT("Galaxy Mint", "Fresh One UI emerald & mint"),
+    BORA_VIOLET("Bora Violet", "Signature Samsung Bora purple"),
+    SUNSET_AMBER("Sunset Amber", "Warm Galaxy gold & amber"),
+    WALLPAPER_PALETTE("Wallpaper Palette", "One UI Color Palette synced to wallpaper")
+}
+
 enum class WallpaperSource(val label: String, val subtitle: String) {
+    SYSTEM_TRANSPARENT("System Live Wallpaper", "Transparent window showing device wallpaper"),
     PIXEL_CANYON("Pixel Canyon", "Starry twilight & terracotta ridges"),
     PIXEL_BLOOM("Pixel Bloom", "Android Material You ribbons"),
     PIXEL_OBSIDIAN("Pixel Obsidian", "Sculptural dark flagship waves"),
-    SYSTEM_TRANSPARENT("System Live Wallpaper", "Transparent window showing device wallpaper"),
     CUSTOM_PHOTO("Custom Photo", "Selected via Android Photo Picker")
 }
 
@@ -32,6 +54,12 @@ enum class IconShape(val label: String) {
     PEBBLE("Pebble"),
     HEXAGON("Hexagon"),
     FLOWER("M3 Flower")
+}
+
+enum class AdaptiveDarkIconMode(val label: String) {
+    OFF("Off"),
+    FOLLOW_DARK_MODE("Auto (Dark Mode)"),
+    ALWAYS_DARK("Always Dark")
 }
 
 enum class DrawerSortOrder(val label: String) {
@@ -150,10 +178,17 @@ data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColors: Boolean = true,
     val accentSeed: AccentSeed = AccentSeed.PIXEL_BLUE,
-    val wallpaperSource: WallpaperSource = WallpaperSource.PIXEL_CANYON,
+    val wallpaperSource: WallpaperSource = WallpaperSource.SYSTEM_TRANSPARENT,
     val customWallpaperUri: String? = null,
     val wallpaperDim: Float = 0.04f,
     val wallpaperBlur: Float = 0f,
+    val blurEverywhereEnabled: Boolean = true,
+    val blurRenderMode: BlurRenderMode = BlurRenderMode.HYBRID_AUTO,
+    val christmasSnowEnabled: Boolean = true,
+    val m3ExpressiveEnabled: Boolean = true,
+    val m3ExpressiveStyle: M3ExpressiveStyle = M3ExpressiveStyle.EXPRESSIVE,
+    val m3ExpressiveMotion: Boolean = true,
+    val m3ExpressiveShapes: Boolean = true,
 
     // Home Screen & Grid
     val gridColumns: Int = 4,
@@ -170,14 +205,15 @@ data class LauncherSettings(
     // Icons & Packs
     val iconShape: IconShape = IconShape.CIRCLE,
     val selectedIconPackId: String = "system",
+    val adaptiveDarkIconMode: AdaptiveDarkIconMode = AdaptiveDarkIconMode.FOLLOW_DARK_MODE,
     val themedIconsOnHome: Boolean = false,
     val themedIconsInDrawer: Boolean = false,
     val showNotificationDots: Boolean = true,
     val adaptiveIconPadding: Float = 0f,
 
-    // Quickstep App Drawer & Android 17 Transparency
+    // Quickstep App Drawer & Transparency
     val android17TransparencyEnabled: Boolean = true,
-    val drawerTransparency: Float = 0.84f,
+    val drawerTransparency: Float = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.68f else 0.78f,
     val drawerBlurEnabled: Boolean = true,
     val drawerColumns: Int = 4,
     val showDrawerLabels: Boolean = true,
@@ -218,5 +254,31 @@ data class LauncherSettings(
     val shakeToShuffleWallpaper: Boolean = false,
 
     // 100 Lab Features (All disabled by default)
-    val enabledFeatures: Set<String> = emptySet()
+    val enabledFeatures: Set<String> = emptySet(),
+
+    // Developer Mode (Off by default; gates experimental features like One UI theme & Lab flags)
+    val developerModeEnabled: Boolean = false,
+
+    // One UI Theme (Dedicated Settings Tab — Gated behind Developer Mode)
+    val oneUiEnabled: Boolean = false,
+    val oneUiPalette: OneUiColorPalette = OneUiColorPalette.GALAXY_BLUE,
+    val oneUiUsePalette: Boolean = true,
+    val oneUiExpandableHeader: Boolean = true,
+    val oneUiSectionCards: Boolean = true,
+    val oneUiControls: Boolean = true,
+    val oneUiSquircleIcons: Boolean = true,
+    val oneUiIconDepthEffect: Boolean = true,
+    val oneUiAnimations: Boolean = true,
+    val oneUiHomeStyle: Boolean = true,
+    val oneUiUsePixelSearchBar: Boolean = false,
+    val oneUiShowAtAGlance: Boolean = false,
+    val oneUiHomeSearchBelowDock: Boolean = false,
+    val oneUiFrostedDock: Boolean = false,
+    val oneUiFolderStyle: Boolean = true,
+    val oneUiDrawerStyle: Boolean = true,
+    val oneUiBottomFinder: Boolean = true,
+    val oneUiFinderSuggestions: Boolean = true,
+    val oneUiDialogs: Boolean = true,
+    val oneUiCornerRadiusDp: Float = 26f,
+    val oneUiMotionScale: Float = 1.0f
 )

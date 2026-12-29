@@ -9,6 +9,7 @@ import android.os.StatFs
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,7 +75,15 @@ import com.example.model.LauncherSettings
 import com.example.model.SearchBarStyle
 import com.example.model.WidgetType
 import com.example.model.hasFeature
+import com.example.ui.theme.LocalM3ExpressiveConfig
+import com.example.ui.theme.LocalOneUiConfig
+import com.example.ui.theme.M3ExpressiveMotion
+import com.example.ui.theme.M3ExpressiveShapes
+import com.example.ui.theme.M3ExpressiveWavyProgress
+import com.example.ui.theme.OneUiMotion
 import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.m3ExpressivePress
+import com.example.ui.theme.oneUiPressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -467,13 +476,27 @@ fun PixelDockSearchPill(
     settings: LauncherSettings? = null,
     installedAppsCount: Int = 0
 ) {
-    val pillShape = RoundedCornerShape(cornerRadiusDp.coerceIn(10f, 32f).dp)
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
+    val effectiveRadius = if (oneUi.homeStyle) {
+        oneUi.cornerRadiusDp.coerceIn(14f, 34f).dp
+    } else {
+        cornerRadiusDp.coerceIn(10f, 32f).dp
+    }
+    val pillShape = RoundedCornerShape(effectiveRadius)
     val effectiveAlpha = if (android17Transparency) barOpacity.coerceIn(0.28f, 1f) else 1f
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.985f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        targetValue = if (isPressed) (if (oneUi.animations) 0.965f else if (m3e.spatialMotion) 0.955f else 0.985f) else 1f,
+        animationSpec = when {
+            oneUi.animations -> tween(
+                durationMillis = OneUiMotion.scaledDuration(180, oneUi.motionScale),
+                easing = OneUiMotion.SineInOut70
+            )
+            m3e.spatialMotion -> M3ExpressiveMotion.pressSpring
+            else -> spring(stiffness = Spring.StiffnessMedium)
+        },
         label = "search_pill_scale"
     )
 
@@ -483,6 +506,7 @@ fun PixelDockSearchPill(
     val showAppCountHint = settings?.hasFeature(LabFeature.DOCK_PILL_SEARCH_COUNT) == true
     val centerSearchHint = settings?.hasFeature(LabFeature.DOCK_CENTER_SEARCH_TEXT) == true
 
+    val blurConfig = LocalLauncherBlurConfig.current
     val baseContainerModifier = when {
         darkSearchPill -> Modifier
             .background(
@@ -496,12 +520,20 @@ fun PixelDockSearchPill(
                 shape = pillShape
             )
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), pillShape)
-        style == SearchBarStyle.PILL_M3 -> Modifier
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = effectiveAlpha),
-                shape = pillShape
+        blurConfig.active && style == SearchBarStyle.GLASS_TRANSLUCENT -> Modifier
+            .launcherFrostedGlass(
+                shape = pillShape,
+                baseColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = effectiveAlpha),
+                borderAlpha = 0.42f,
+                topSheenAlpha = 0.18f
             )
-            .border(0.8.dp, Color.White.copy(alpha = 0.24f), pillShape)
+        style == SearchBarStyle.PILL_M3 -> Modifier
+            .launcherFrostedGlass(
+                shape = pillShape,
+                baseColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = effectiveAlpha),
+                borderAlpha = 0.28f,
+                topSheenAlpha = if (blurConfig.active) 0.12f else 0f
+            )
         style == SearchBarStyle.GLASS_TRANSLUCENT -> Modifier
             .background(
                 color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = effectiveAlpha),
@@ -663,18 +695,66 @@ fun BuiltInWidgetCard(
         }
     }
 
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
+    val widgetBlurConfig = LocalLauncherBlurConfig.current
+    val widgetShape = when {
+        oneUi.homeStyle -> oneUi.cardShape
+        m3e.active -> RoundedCornerShape(30.dp)
+        else -> RoundedCornerShape(26.dp)
+    }
+
     Surface(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(26.dp))
+            .then(
+                when {
+                    oneUi.animations -> Modifier.oneUiPressScale(enabled = true, motionScale = oneUi.motionScale)
+                    m3e.spatialMotion -> Modifier.m3ExpressivePress(enabled = true, pressedScale = 0.96f)
+                    else -> Modifier
+                }
+            )
+            .clip(widgetShape)
+            .then(
+                if ((oneUi.homeStyle || widgetBlurConfig.active) && android17Transparency) {
+                    Modifier
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (oneUi.homeStyle) 0.14f else 0.08f),
+                                    Color.Transparent
+                                )
+                            ),
+                            shape = widgetShape
+                        )
+                        .border(
+                            width = 0.95.dp,
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (oneUi.homeStyle) 0.44f else 0.30f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            ),
+                            shape = widgetShape
+                        )
+                } else Modifier
+            )
             .clickable(onClick = onWidgetClick),
-        shape = RoundedCornerShape(26.dp),
+        shape = widgetShape,
         color = if (android17Transparency) {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+            if (oneUi.homeStyle) {
+                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.84f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+            }
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            if (oneUi.homeStyle) {
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
         },
-        tonalElevation = 3.dp
+        tonalElevation = if (oneUi.homeStyle) 0.dp else 3.dp
     ) {
         when (widgetType) {
             WidgetType.EXPRESSIVE_CLOCK -> {
@@ -689,23 +769,42 @@ fun BuiltInWidgetCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = dayStr,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = amPmStr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (m3e.active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                        ) {
+                            Text(
+                                text = dayStr,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (m3e.active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (m3e.active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                modifier = if (m3e.active) Modifier.padding(horizontal = 10.dp, vertical = 4.dp) else Modifier
+                            )
+                        }
+                        Box(
+                            modifier = if (m3e.organicShapes) {
+                                Modifier
+                                    .size(30.dp)
+                                    .clip(M3ExpressiveShapes.cookie9())
+                                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            } else Modifier,
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = amPmStr,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (m3e.active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (m3e.organicShapes) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Text(
                         text = timeStr.ifBlank { "12:00" },
                         style = MaterialTheme.typography.displayLarge.copy(
                             fontFamily = OutfitFontFamily,
-                            fontSize = 42.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = if (m3e.active) 46.sp else 42.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = if (m3e.active) (-1.2).sp else (-0.5).sp
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1
@@ -727,8 +826,8 @@ fun BuiltInWidgetCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
+                                .size(42.dp)
+                                .clip(if (m3e.organicShapes) M3ExpressiveShapes.sunny() else CircleShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -747,7 +846,11 @@ fun BuiltInWidgetCard(
                                 maxLines = 1
                             )
                             Text(
-                                text = "Material You Ambient",
+                                text = when {
+                                    oneUi.homeStyle -> "One UI theme"
+                                    m3e.active -> "Material 3 Expressive"
+                                    else -> "Material You Ambient"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -785,15 +888,23 @@ fun BuiltInWidgetCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { vitals.batteryPercent / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
+                    if (m3e.active && !oneUi.homeStyle) {
+                        M3ExpressiveWavyProgress(
+                            progress = vitals.batteryPercent / 100f,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { vitals.batteryPercent / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    }
                     Text(
                         text = "Storage ${vitals.usedGb} / ${vitals.totalGb} GB",
                         style = MaterialTheme.typography.labelSmall,

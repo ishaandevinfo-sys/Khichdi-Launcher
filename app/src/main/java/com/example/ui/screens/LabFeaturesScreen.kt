@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,19 +12,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,15 +41,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.LabCategory
 import com.example.model.LabFeature
+import com.example.model.ThemeMode
 import com.example.model.hasFeature
 import com.example.ui.LauncherUiState
 import com.example.ui.LauncherViewModel
+import com.example.ui.theme.M3ExpressiveSwitch
+import com.example.ui.theme.SettingsBadgePalette
 
 @Composable
 fun LabFeaturesScreen(
@@ -51,6 +63,11 @@ fun LabFeaturesScreen(
     onBack: () -> Unit
 ) {
     val settings = uiState.settings
+    val isDark = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<LabCategory?>(null) }
 
@@ -72,6 +89,8 @@ fun LabFeaturesScreen(
         visibleFeatures.groupBy { it.category }
     }
 
+    val roseBadge = SettingsBadgePalette.experimentalRose(isDark)
+
     ExpressiveSettingsScreen(
         title = "Experimental features",
         onBack = onBack,
@@ -80,30 +99,46 @@ fun LabFeaturesScreen(
         item {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(roseBadge.container),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Science,
+                            contentDescription = null,
+                            tint = roseBadge.iconTint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (enabledCount == 0) "Off by default" else "$enabledCount Active",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 18.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Experimental toggles ship disabled by default. Turn on only what you want to test.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            text = "Turn on only the experimental tweaks you want to test.",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (enabledCount > 0) {
@@ -111,7 +146,7 @@ fun LabFeaturesScreen(
                             onClick = { viewModel.disableAllLabFeatures() },
                             modifier = Modifier.testTag("lab_disable_all_button")
                         ) {
-                            Text("Reset all")
+                            Text("Reset")
                         }
                     }
                 }
@@ -132,7 +167,13 @@ fun LabFeaturesScreen(
                     }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                    unfocusedBorderColor = Color.Transparent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 10.dp)
@@ -146,7 +187,7 @@ fun LabFeaturesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp)
+                    .padding(bottom = 6.dp)
             ) {
                 item(key = "all_cat") {
                     LabCategoryChip(
@@ -188,13 +229,16 @@ fun LabFeaturesScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 6.dp, top = 16.dp, bottom = 6.dp),
+                            .padding(start = 16.dp, end = 6.dp, top = 16.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = "${category.label} (${features.size})",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp
+                            ),
                             color = MaterialTheme.colorScheme.primary
                         )
                         val anyEnabledInCat = features.any { settings.hasFeature(it) }
@@ -208,46 +252,54 @@ fun LabFeaturesScreen(
                     }
                 }
 
-                item(key = "group_${category.name}") {
-                    SettingsCardGroup {
-                        features.forEachIndexed { index, feature ->
-                            val isChecked = settings.hasFeature(feature)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.toggleLabFeature(feature, !isChecked) }
-                                    .padding(horizontal = 18.dp, vertical = 12.dp)
-                                    .testTag("lab_toggle_${feature.key}"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = feature.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = feature.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                itemsIndexed(
+                    items = features,
+                    key = { _, feature -> feature.key }
+                ) { index, feature ->
+                    val isChecked = settings.hasFeature(feature)
+                    val shape = expressiveGroupItemShape(index, features.size)
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .clickable { viewModel.toggleLabFeature(feature, !isChecked) }
+                            .testTag("lab_toggle_${feature.key}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = feature.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 17.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = feature.subtitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            M3ExpressiveSwitch(
+                                checked = isChecked,
+                                onCheckedChange = { checked ->
+                                    viewModel.toggleLabFeature(feature, checked)
                                 }
-                                Switch(
-                                    checked = isChecked,
-                                    onCheckedChange = { checked ->
-                                        viewModel.toggleLabFeature(feature, checked)
-                                    },
-                                    modifier = Modifier.padding(start = 12.dp)
-                                )
-                            }
-                            if (index < features.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 18.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                )
-                            }
+                            )
                         }
                     }
                 }
@@ -267,7 +319,7 @@ private fun LabCategoryChip(
         color = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+            MaterialTheme.colorScheme.surfaceContainerLowest
         },
         modifier = Modifier
             .clip(CircleShape)

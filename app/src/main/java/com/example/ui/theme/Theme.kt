@@ -4,17 +4,22 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.model.AccentSeed
+import com.example.model.M3ExpressiveStyle
 import com.example.model.ThemeMode
 
 private val QuickstepShapes = Shapes(
@@ -25,11 +30,23 @@ private val QuickstepShapes = Shapes(
     extraLarge = RoundedCornerShape(36.dp)
 )
 
+private val M3ExpressiveShapesTheme = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(32.dp),
+    extraLarge = RoundedCornerShape(40.dp)
+)
+
+private val M3ExpressiveTypography = buildM3ExpressiveTypography()
+
 @Composable
 fun QuickstepTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     useDynamicColors: Boolean = true,
     accentSeed: AccentSeed = AccentSeed.PIXEL_BLUE,
+    oneUiConfig: OneUiConfig = OneUiConfig(),
+    m3ExpressiveConfig: M3ExpressiveConfig = M3ExpressiveConfig(),
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -38,18 +55,69 @@ fun QuickstepTheme(
         ThemeMode.DARK -> true
     }
 
-    val colorScheme = resolveColorScheme(
-        isDark = isDark,
-        useDynamicColors = useDynamicColors,
-        accentSeed = accentSeed
-    )
+    val baseColorScheme = if (oneUiConfig.enabled && oneUiConfig.usePalette) {
+        resolveOneUiColorScheme(
+            isDark = isDark,
+            palette = oneUiConfig.palette
+        )
+    } else {
+        resolveColorScheme(
+            isDark = isDark,
+            useDynamicColors = useDynamicColors,
+            accentSeed = accentSeed
+        )
+    }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = QuickstepTypography,
-        shapes = QuickstepShapes,
-        content = content
-    )
+    val colorScheme = if (m3ExpressiveConfig.vibrant) {
+        baseColorScheme.toM3ExpressiveVibrant(isDark)
+    } else {
+        baseColorScheme
+    }
+
+    val shapes = when {
+        oneUiConfig.enabled && oneUiConfig.sectionCards -> {
+            val r = oneUiConfig.cornerRadiusDp.coerceIn(14f, 34f)
+            Shapes(
+                extraSmall = RoundedCornerShape((r * 0.42f).dp),
+                small = RoundedCornerShape((r * 0.65f).dp),
+                medium = RoundedCornerShape(r.dp),
+                large = RoundedCornerShape((r + 2f).coerceAtMost(36f).dp),
+                extraLarge = RoundedCornerShape((r + 6f).coerceAtMost(40f).dp)
+            )
+        }
+        m3ExpressiveConfig.active -> M3ExpressiveShapesTheme
+        else -> QuickstepShapes
+    }
+
+    val typography = if (m3ExpressiveConfig.active) M3ExpressiveTypography else QuickstepTypography
+
+    CompositionLocalProvider(
+        LocalOneUiConfig provides oneUiConfig,
+        LocalM3ExpressiveConfig provides m3ExpressiveConfig
+    ) {
+        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+        if (m3ExpressiveConfig.active) {
+            MaterialExpressiveTheme(
+                colorScheme = colorScheme,
+                motionScheme = if (m3ExpressiveConfig.motionEnabled) {
+                    MotionScheme.expressive()
+                } else {
+                    MotionScheme.standard()
+                },
+                shapes = shapes,
+                typography = typography,
+                content = content
+            )
+        } else {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                motionScheme = MotionScheme.standard(),
+                shapes = shapes,
+                typography = typography,
+                content = content
+            )
+        }
+    }
 }
 
 @Composable

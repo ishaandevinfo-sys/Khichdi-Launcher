@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.model.AppEntry
 import com.example.model.HomeItem
@@ -105,6 +106,14 @@ import com.example.model.LauncherSettings
 import com.example.model.WallpaperSource
 import com.example.model.WidgetType
 import com.example.model.hasFeature
+import com.example.ui.theme.LocalM3ExpressiveConfig
+import com.example.ui.theme.LocalOneUiConfig
+import com.example.ui.theme.M3ExpressiveShapes
+import com.example.ui.theme.OneUiMotion
+import com.example.ui.theme.OneUiSquircleShape
+import com.example.ui.theme.m3ExpressivePress
+import com.example.ui.theme.oneUi95GlassSurface
+import com.example.ui.theme.oneUiPressScale
 import kotlin.math.roundToInt
 
 private val FolderCloseEasing = CubicBezierEasing(0.32f, 0f, 0.2f, 1f)
@@ -154,6 +163,8 @@ fun FolderOpenDialog(
     val wideFourCols = settings.hasFeature(LabFeature.FOLDER_AUTO_ENTER_EDIT_EMPTY)
     val autoCloseOnRemove = settings.hasFeature(LabFeature.POWER_AUTO_CLOSE_FOLDER_AFTER_EDIT)
 
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
     val openProgress = remember(folder.id) { Animatable(0f) }
 
     LaunchedEffect(folder.id) {
@@ -162,41 +173,68 @@ fun FolderOpenDialog(
         }
     }
 
-    LaunchedEffect(folder.id, isClosing, fastFolderSpring, snappySpring, slowSpring) {
+    LaunchedEffect(folder.id, isClosing, fastFolderSpring, snappySpring, slowSpring, oneUi.animations, oneUi.motionScale) {
         if (isClosing) {
-            val closeDuration = when {
-                fastFolderSpring -> 140
-                snappySpring -> 175
-                slowSpring -> 340
-                else -> 220
+            if (oneUi.animations) {
+                openProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = OneUiMotion.scaledDuration(240, oneUi.motionScale),
+                        easing = OneUiMotion.SineInOut90
+                    )
+                )
+            } else {
+                val closeDuration = when {
+                    fastFolderSpring -> 140
+                    snappySpring -> 175
+                    slowSpring -> 340
+                    else -> 220
+                }
+                openProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = closeDuration, easing = FolderCloseEasing)
+                )
             }
-            openProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = closeDuration, easing = FolderCloseEasing)
-            )
             onDismissFinished()
         } else {
-            val stiffness = when {
-                fastFolderSpring -> 760f
-                snappySpring -> 600f
-                slowSpring -> 220f
-                else -> 430f
+            if (oneUi.animations) {
+                openProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = OneUiMotion.scaledDuration(330, oneUi.motionScale),
+                        easing = OneUiMotion.SineInOut90
+                    )
+                )
+            } else {
+                val stiffness = when {
+                    fastFolderSpring -> 760f
+                    snappySpring -> 600f
+                    slowSpring -> 220f
+                    m3e.spatialMotion -> 360f
+                    else -> 430f
+                }
+                val damping = when {
+                    fastFolderSpring -> 0.92f
+                    m3e.spatialMotion -> 0.61f
+                    else -> 0.83f
+                }
+                openProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = damping, stiffness = stiffness)
+                )
             }
-            val damping = if (fastFolderSpring) 0.92f else 0.83f
-            openProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = damping, stiffness = stiffness)
-            )
         }
     }
 
     val cols = when {
+        oneUi.folderStyle && folder.items.size >= 4 -> 4
         folder.items.size <= 2 -> 2
         wideFourCols && folder.items.size >= 5 -> 4
         else -> 3
     }
-    val maxModalWidthDp = with(density) { (containerWidthPx * 0.84f).toDp() }.coerceAtLeast(220.dp)
+    val maxModalWidthDp = with(density) { (containerWidthPx * (if (oneUi.folderStyle) 0.90f else 0.84f)).toDp() }.coerceAtLeast(220.dp)
     val targetWidthDp = when {
+        oneUi.folderStyle -> minOf(348.dp, maxModalWidthDp)
         editingTitle -> minOf(280.dp, maxModalWidthDp)
         cols == 2 -> minOf(202.dp, maxModalWidthDp)
         cols == 4 -> minOf(322.dp, maxModalWidthDp)
@@ -223,18 +261,32 @@ fun FolderOpenDialog(
 
     val maxLeft = (containerWidthPx - edgeMarginPx - measuredW).coerceAtLeast(edgeMarginPx)
     val maxTop = (containerHeightPx - bottomSafePx - measuredH).coerceAtLeast(topSafePx)
-    val clampedLeft = (anchorCenterX - measuredW / 2f).coerceIn(edgeMarginPx, maxLeft)
-    val clampedTop = (anchorCenterY - measuredH / 2f).coerceIn(topSafePx, maxTop)
+    val clampedLeft = if (oneUi.folderStyle) {
+        ((containerWidthPx - measuredW) / 2f).coerceIn(edgeMarginPx, maxLeft)
+    } else {
+        (anchorCenterX - measuredW / 2f).coerceIn(edgeMarginPx, maxLeft)
+    }
+    val clampedTop = if (oneUi.folderStyle) {
+        ((containerHeightPx - measuredH) / 2f).coerceIn(topSafePx, maxTop)
+    } else {
+        (anchorCenterY - measuredH / 2f).coerceIn(topSafePx, maxTop)
+    }
 
     val endCenterX = clampedLeft + measuredW / 2f
     val endCenterY = clampedTop + measuredH / 2f
     val startScaleX = (anchorWidthPx / measuredW.coerceAtLeast(1f)).coerceIn(0.18f, 0.50f)
     val startScaleY = (anchorHeightPx / measuredH.coerceAtLeast(1f)).coerceIn(0.16f, 0.50f)
 
-    val morphShape = RoundedCornerShape(28.dp)
+    val morphShape = when {
+        oneUi.folderStyle -> oneUi.cardShape
+        m3e.active -> RoundedCornerShape(34.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
 
     val cardColor = when {
         darkPopupCard -> MaterialTheme.colorScheme.inverseSurface
+        oneUi.folderStyle && settings.android17TransparencyEnabled -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f)
+        oneUi.folderStyle -> MaterialTheme.colorScheme.surfaceContainerLowest
         settings.android17TransparencyEnabled -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
@@ -289,6 +341,26 @@ fun FolderOpenDialog(
                             color = MaterialTheme.colorScheme.primary,
                             shape = morphShape
                         )
+                        (oneUi.folderStyle || settings.blurEverywhereEnabled) && settings.android17TransparencyEnabled -> Modifier
+                            .background(
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (oneUi.folderStyle) 0.14f else 0.08f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                shape = morphShape
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (oneUi.folderStyle) 0.46f else 0.32f),
+                                        Color.White.copy(alpha = 0.14f)
+                                    )
+                                ),
+                                shape = morphShape
+                            )
                         settings.android17TransparencyEnabled -> Modifier.border(
                             width = 0.6.dp,
                             color = Color.White.copy(alpha = 0.16f),
@@ -305,7 +377,7 @@ fun FolderOpenDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = if (oneUi.folderStyle) 20.dp else 12.dp)
                     .graphicsLayer {
                         val cp = openProgress.value.coerceIn(0f, 1f)
                         val contentP = ((cp - 0.14f) / 0.68f).coerceIn(0f, 1f)
@@ -317,6 +389,72 @@ fun FolderOpenDialog(
                     },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // One UI style: large centered folder title + actions at the TOP of the frosted card
+                if (oneUi.folderStyle && !editingTitle && !folderHideTitle) {
+                    val heading = if (folderShowCount) {
+                        "${folder.title} (${folder.items.size})"
+                    } else {
+                        folder.title
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!settings.lockLayout) {
+                            IconButton(
+                                onClick = onRequestAddApp,
+                                enabled = !isClosing
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Add,
+                                    contentDescription = "Add app to folder",
+                                    tint = subtleIconTint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = !isClosing) { editingTitle = true }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = heading,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = cardTextColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        if (!settings.lockLayout) {
+                            IconButton(
+                                onClick = { isEditingItems = !isEditingItems },
+                                enabled = !isClosing
+                            ) {
+                                Icon(
+                                    if (isEditingItems) Icons.Rounded.Check else Icons.Outlined.Edit,
+                                    contentDescription = "Edit folder apps",
+                                    tint = if (isEditingItems) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        subtleIconTint
+                                    },
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Clean multi-column app icon grid matching home screen proportions
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -458,7 +596,7 @@ fun FolderOpenDialog(
                             }
                         }
                     }
-                } else if (!folderHideTitle) {
+                } else if (!folderHideTitle && !oneUi.folderStyle) {
                     Spacer(modifier = Modifier.height(10.dp))
                     val heading = if (folderShowCount) {
                         "${folder.title} (${folder.items.size})"
@@ -545,11 +683,21 @@ fun AppActionSheet(
     onAppInfo: () -> Unit,
     onUninstall: () -> Unit
 ) {
+    val oneUi = LocalOneUiConfig.current
     var showRenameDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = if (oneUi.dialogs) {
+            RoundedCornerShape(topStart = oneUi.cardCornerDp, topEnd = oneUi.cardCornerDp)
+        } else {
+            RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        },
+        containerColor = if (oneUi.dialogs) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
     ) {
         Column(
             modifier = Modifier
@@ -738,9 +886,158 @@ fun QuickstepHomePopupDialog(
     onOpenSettings: () -> Unit,
     onToggleEditMode: () -> Unit
 ) {
+    val oneUi = LocalOneUiConfig.current
+
+    // One UI theme Home Screen bottom action tray
+    if (oneUi.dialogs) {
+        val trayShape = oneUi.cardShape
+        val thumbShape = OneUiSquircleShape
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                    .padding(horizontal = 14.dp, vertical = 20.dp),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 440.dp)
+                        .fillMaxWidth()
+                        .oneUi95GlassSurface(
+                            shape = trayShape,
+                            fillColor = if (settings.android17TransparencyEnabled) {
+                                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            },
+                            topHighlightAlpha = 0.48f,
+                            bottomBorderAlpha = 0.16f
+                        )
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(horizontal = 16.dp, vertical = 18.dp)
+                        .testTag("quickstep_home_popup"),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "Home options",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    // 4 authentic Samsung One UI bottom tray action tiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        OneUiTrayActionTile(
+                            icon = Icons.Outlined.Palette,
+                            label = "Wallpaper\nand style",
+                            onClick = {
+                                onDismiss()
+                                onOpenWallpaperAndStyle()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OneUiTrayActionTile(
+                            icon = Icons.Outlined.Widgets,
+                            label = "Widgets",
+                            onClick = {
+                                onDismiss()
+                                onOpenWidgets()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OneUiTrayActionTile(
+                            icon = Icons.Outlined.GridView,
+                            label = if (isEditMode) "Done\nediting" else "Edit\nlayout",
+                            onClick = {
+                                onDismiss()
+                                onToggleEditMode()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OneUiTrayActionTile(
+                            icon = Icons.Outlined.Settings,
+                            label = "Settings",
+                            onClick = {
+                                onDismiss()
+                                onOpenSettings()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    // Quick wallpaper switcher strip
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(64.dp)
+                                .clip(thumbShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .then(
+                                    if (settings.wallpaperSource == WallpaperSource.SYSTEM_TRANSPARENT) {
+                                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, thumbShape)
+                                    } else Modifier
+                                )
+                                .clickable { onSelectWallpaper(WallpaperSource.SYSTEM_TRANSPARENT) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Wallpaper,
+                                    contentDescription = "System wallpaper",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "System",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                        QuickWallpaperThumb(
+                            drawableRes = R.drawable.img_wallpaper_pixel_canyon,
+                            label = "Canyon",
+                            selected = settings.wallpaperSource == WallpaperSource.PIXEL_CANYON,
+                            onClick = { onSelectWallpaper(WallpaperSource.PIXEL_CANYON) },
+                            modifier = Modifier.weight(1f),
+                            heightDp = 64
+                        )
+                        QuickWallpaperThumb(
+                            drawableRes = R.drawable.img_wallpaper_pixel_bloom,
+                            label = "Bloom",
+                            selected = settings.wallpaperSource == WallpaperSource.PIXEL_BLOOM,
+                            onClick = { onSelectWallpaper(WallpaperSource.PIXEL_BLOOM) },
+                            modifier = Modifier.weight(1f),
+                            heightDp = 64
+                        )
+                        QuickWallpaperThumb(
+                            drawableRes = R.drawable.img_wallpaper_pixel_obsidian,
+                            label = "Obsidian",
+                            selected = settings.wallpaperSource == WallpaperSource.PIXEL_OBSIDIAN,
+                            onClick = { onSelectWallpaper(WallpaperSource.PIXEL_OBSIDIAN) },
+                            modifier = Modifier.weight(1f),
+                            heightDp = 64
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val m3ePopup = LocalM3ExpressiveConfig.current
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = if (m3ePopup.active) RoundedCornerShape(34.dp) else RoundedCornerShape(28.dp),
             color = if (settings.android17TransparencyEnabled) {
                 MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f)
             } else {
@@ -766,27 +1063,6 @@ fun QuickstepHomePopupDialog(
                         .padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QuickWallpaperThumb(
-                        drawableRes = R.drawable.img_wallpaper_pixel_canyon,
-                        label = "Canyon",
-                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_CANYON,
-                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_CANYON) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickWallpaperThumb(
-                        drawableRes = R.drawable.img_wallpaper_pixel_bloom,
-                        label = "Bloom",
-                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_BLOOM,
-                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_BLOOM) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    QuickWallpaperThumb(
-                        drawableRes = R.drawable.img_wallpaper_pixel_obsidian,
-                        label = "Obsidian",
-                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_OBSIDIAN,
-                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_OBSIDIAN) },
-                        modifier = Modifier.weight(1f)
-                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -816,6 +1092,27 @@ fun QuickstepHomePopupDialog(
                             )
                         }
                     }
+                    QuickWallpaperThumb(
+                        drawableRes = R.drawable.img_wallpaper_pixel_canyon,
+                        label = "Canyon",
+                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_CANYON,
+                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_CANYON) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickWallpaperThumb(
+                        drawableRes = R.drawable.img_wallpaper_pixel_bloom,
+                        label = "Bloom",
+                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_BLOOM,
+                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_BLOOM) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickWallpaperThumb(
+                        drawableRes = R.drawable.img_wallpaper_pixel_obsidian,
+                        label = "Obsidian",
+                        selected = settings.wallpaperSource == WallpaperSource.PIXEL_OBSIDIAN,
+                        onClick = { onSelectWallpaper(WallpaperSource.PIXEL_OBSIDIAN) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 val transparentPopup = settings.android17TransparencyEnabled
@@ -851,19 +1148,66 @@ fun QuickstepHomePopupDialog(
 }
 
 @Composable
+private fun OneUiTrayActionTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val oneUi = LocalOneUiConfig.current
+    Column(
+        modifier = modifier
+            .oneUiPressScale(enabled = oneUi.animations, motionScale = oneUi.motionScale)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(OneUiSquircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Medium,
+                lineHeight = 14.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2
+        )
+    }
+}
+
+@Composable
 private fun QuickWallpaperThumb(
     drawableRes: Int,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heightDp: Int = 88
 ) {
+    val oneUi = LocalOneUiConfig.current
+    val shape = if (oneUi.dialogs || oneUi.squircleIcons) OneUiSquircleShape else RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
-            .height(88.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(heightDp.dp)
+            .clip(shape)
             .then(
-                if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, shape)
                 else Modifier
             )
             .clickable(onClick = onClick)
@@ -902,16 +1246,30 @@ private fun PopupMenuRow(
     transparentPopup: Boolean = true,
     onClick: () -> Unit
 ) {
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
+    val rowShape = when {
+        oneUi.dialogs -> RoundedCornerShape(16.dp)
+        m3e.active -> RoundedCornerShape(18.dp)
+        else -> RoundedCornerShape(14.dp)
+    }
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = rowShape,
         color = if (transparentPopup) {
-            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+            (if (oneUi.dialogs) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest).copy(alpha = 0.72f)
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
+            if (oneUi.dialogs) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
         },
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .then(
+                when {
+                    oneUi.animations -> Modifier.oneUiPressScale(enabled = true, motionScale = oneUi.motionScale, pressedScale = 0.98f)
+                    m3e.spatialMotion -> Modifier.m3ExpressivePress(enabled = true, pressedScale = 0.965f)
+                    else -> Modifier
+                }
+            )
+            .clip(rowShape)
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -944,9 +1302,21 @@ fun WidgetPickerSheet(
     onDismiss: () -> Unit,
     onSelectWidget: (WidgetType) -> Unit
 ) {
+    val oneUi = LocalOneUiConfig.current
+    val isOneUi = oneUi.homeStyle || oneUi.dialogs
+    val m3e = LocalM3ExpressiveConfig.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = if (isOneUi) {
+            RoundedCornerShape(topStart = oneUi.cardCornerDp, topEnd = oneUi.cardCornerDp)
+        } else {
+            RoundedCornerShape(topStart = if (m3e.active) 34.dp else 28.dp, topEnd = if (m3e.active) 34.dp else 28.dp)
+        },
+        containerColor = if (isOneUi) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        }
     ) {
         Column(
             modifier = Modifier
@@ -956,22 +1326,28 @@ fun WidgetPickerSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Pixel Material 3 Widgets",
+                text = if (isOneUi) "One UI Widgets" else "Material 3 Expressive Widgets",
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "Rootless interactive cards ready for any workspace page",
+                text = if (isOneUi) {
+                    "One UI theme widgets ready for Home"
+                } else {
+                    "Expressive interactive cards ready for any workspace page"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
             for (wt in WidgetType.entries) {
+                val cardShape = if (m3e.active && !isOneUi) RoundedCornerShape(24.dp) else RoundedCornerShape(20.dp)
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = cardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .m3ExpressivePress(enabled = m3e.spatialMotion && !isOneUi, pressedScale = 0.97f)
+                        .clip(cardShape)
                         .clickable {
                             onSelectWidget(wt)
                             onDismiss()
@@ -992,14 +1368,15 @@ fun WidgetPickerSheet(
                         }
                         Spacer(Modifier.width(12.dp))
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = if (m3e.organicShapes && !isOneUi) M3ExpressiveShapes.cookie9() else RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 "${wt.spanCols}×${wt.spanRows}",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
                     }

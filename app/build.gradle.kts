@@ -10,14 +10,14 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) }
 
   defaultConfig {
     applicationId = "com.aistudio.quickstep.m3xkpq"
     minSdk = 24
-    targetSdk = 36
-    versionCode = 90
-    versionName = "2.2"
+    targetSdk = 37
+    versionCode = 100
+    versionName = "4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

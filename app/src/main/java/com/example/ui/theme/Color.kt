@@ -132,4 +132,22 @@ object SettingsBadgePalette {
     } else {
         SettingsBadgeColors(Color(0xFFC7ECF8), Color(0xFF004F63))
     }
+
+    fun oneUiTheme(dark: Boolean) = if (dark) {
+        SettingsBadgeColors(Color(0xFF103E78), Color(0xFF7CB8FF))
+    } else {
+        SettingsBadgeColors(Color(0xFFD6E8FF), Color(0xFF0366D6))
+    }
+
+    fun experimentalRose(dark: Boolean) = if (dark) {
+        SettingsBadgeColors(Color(0xFF5A1D38), Color(0xFFFFB0CE))
+    } else {
+        SettingsBadgeColors(Color(0xFFFFE0EC), Color(0xFFD81B60))
+    }
+
+    fun systemNeutral(dark: Boolean) = if (dark) {
+        SettingsBadgeColors(Color(0xFF33383B), Color(0xFFC4CBCE))
+    } else {
+        SettingsBadgeColors(Color(0xFFDFE3E6), Color(0xFF4F5960))
+    }
 }

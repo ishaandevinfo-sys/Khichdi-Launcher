@@ -17,6 +17,6 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("Khichadi Launcher", appName)
-    assertEquals("2.2", BuildConfig.VERSION_NAME)
+    assertEquals("4.0", BuildConfig.VERSION_NAME)
   }
 }

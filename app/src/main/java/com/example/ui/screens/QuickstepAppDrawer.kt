@@ -31,12 +31,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -66,6 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -113,7 +117,14 @@ import com.example.model.LauncherSettings
 import com.example.model.hasFeature
 import com.example.ui.components.AppIconBadge
 import com.example.ui.components.GoogleGLogo
+import com.example.ui.components.LocalLauncherBlurConfig
+import com.example.ui.components.launcherFrostedGlass
 import com.example.ui.components.launcherItemGesture
+import com.example.ui.theme.LocalM3ExpressiveConfig
+import com.example.ui.theme.LocalOneUiConfig
+import com.example.ui.theme.M3ExpressiveButtonGroup
+import com.example.ui.theme.OneUi95DrawerFinderPill
+import com.example.ui.theme.m3ExpressivePress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -135,6 +146,7 @@ fun QuickstepAppDrawer(
     onDragStartApp: (AppEntry, Offset) -> Unit,
     onDragMoveApp: (Offset) -> Unit,
     onDragEndApp: (Offset) -> Unit,
+    onDragCancelApp: () -> Unit = {},
     onDragDrawerDelta: (Float) -> Unit,
     onDragDrawerEnd: (Velocity) -> Unit,
     onVoiceSearch: () -> Unit,
@@ -245,7 +257,7 @@ fun QuickstepAppDrawer(
 
     LaunchedEffect(isOpen, focusSearchOnOpen, settings.autoOpenKeyboard) {
         if (isOpen && (focusSearchOnOpen || settings.autoOpenKeyboard)) {
-            delay(160L)
+            delay(180L)
             runCatching {
                 focusRequester.requestFocus()
                 keyboardController?.show()
@@ -255,21 +267,35 @@ fun QuickstepAppDrawer(
         }
     }
 
+    val oneUi = LocalOneUiConfig.current
+    val m3e = LocalM3ExpressiveConfig.current
     val isTransparent = settings.android17TransparencyEnabled
     val baseSurfaceAlpha = if (isTransparent) {
-        settings.drawerTransparency.coerceIn(0.45f, 0.96f)
+        settings.drawerTransparency.coerceIn(0.15f, 0.96f)
     } else {
         1f
     }
-    val drawerSurfaceColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = baseSurfaceAlpha)
-    val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val drawerSurfaceColor = if (oneUi.drawerStyle) {
+        if (isTransparent) {
+            Color(0xFF0A0C12).copy(alpha = (baseSurfaceAlpha * 0.62f).coerceIn(0.24f, 0.72f))
+        } else {
+            MaterialTheme.colorScheme.background
+        }
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = baseSurfaceAlpha)
+    }
+    val sheetShape = when {
+        oneUi.drawerStyle -> RoundedCornerShape(0.dp)
+        m3e.active -> RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        else -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    }
 
     // Starts cleanly below status/cutout safe area, centered up to 920.dp on tablets
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(top = 6.dp)
+            .padding(top = if (oneUi.drawerStyle) 0.dp else 6.dp)
             .testTag("quickstep_app_drawer"),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -291,10 +317,27 @@ fun QuickstepAppDrawer(
             Modifier.fillMaxSize()
         }
 
+        val useOneUiFinderBar = oneUi.drawerStyle && !oneUi.usePixelSearchBar
+        val showSuggestionsRow = ((!oneUi.drawerStyle && settings.showSuggestedApps) ||
+            (oneUi.drawerStyle && oneUi.finderSuggestions)) &&
+            searchQuery.isBlank() &&
+            suggestedApps.isNotEmpty()
+
+        val blurConfig = LocalLauncherBlurConfig.current
+        val useDrawerGlass = blurConfig.active && isTransparent && !oneUi.drawerStyle
         Surface(
             modifier = sheetWidthModifier
                 .then(
-                    if (isTransparent) {
+                    if (useDrawerGlass) {
+                        Modifier.launcherFrostedGlass(
+                            shape = sheetShape,
+                            baseColor = drawerSurfaceColor,
+                            borderAlpha = 0.36f,
+                            borderWidth = 1.dp,
+                            topSheenAlpha = 0.16f,
+                            bottomRimAlpha = 0.04f
+                        )
+                    } else if (isTransparent && !oneUi.drawerStyle) {
                         Modifier.border(
                             width = 0.8.dp,
                             color = Color.White.copy(alpha = 0.24f),
@@ -302,96 +345,96 @@ fun QuickstepAppDrawer(
                         )
                     } else Modifier
                 ),
-            color = drawerSurfaceColor,
+            color = if (useDrawerGlass) Color.Transparent else drawerSurfaceColor,
             shape = sheetShape
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .then(
+                        if (blurConfig.active) {
+                            Modifier.background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (oneUi.drawerStyle) 0.08f else 0.06f),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = if (oneUi.drawerStyle) 0.14f else 0.04f)
+                                    )
+                                )
+                            )
+                        } else Modifier
+                    )
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             ) {
-                // Header region (handle + search bar): swiping down anywhere here closes drawer with fling velocity
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (doubleTapClosesDrawer) {
-                                Modifier.pointerInput(Unit) {
-                                    detectTapGestures(onDoubleTap = { onCloseDrawer() })
+                @Composable
+                fun DrawerSearchPillContent(bottomMarginDp: Dp, topMarginDp: Dp = 0.dp) {
+                    if (useOneUiFinderBar) {
+                        OneUi95DrawerFinderPill(
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = onSearchQueryChange,
+                            focusRequester = focusRequester,
+                            onSubmitSearch = {
+                                if (imeOpensWebSearch && searchQuery.isNotBlank()) {
+                                    onWebSearch(searchQuery)
+                                } else {
+                                    apps.firstOrNull()?.let { onLaunchApp(it) }
+                                        ?: onWebSearch(searchQuery)
                                 }
-                            } else Modifier
+                            },
+                            onVoiceSearch = onVoiceSearch,
+                            onOpenSettings = onOpenSettings,
+                            showVoice = settings.searchBarShowVoice,
+                            transparent = isTransparent,
+                            modifier = Modifier.padding(top = topMarginDp, bottom = bottomMarginDp)
                         )
-                        .pointerInput(Unit) {
-                            val tracker = VelocityTracker()
-                            var accumulatedY = 0f
-                            detectVerticalDragGestures(
-                                onDragStart = {
-                                    tracker.resetTracking()
-                                    accumulatedY = 0f
-                                },
-                                onVerticalDrag = { change, dragAmount ->
-                                    if (!currentIsVisible) return@detectVerticalDragGestures
-                                    accumulatedY += dragAmount
-                                    tracker.addPosition(change.uptimeMillis, Offset(0f, accumulatedY))
-                                    currentDragDelta(dragAmount)
-                                },
-                                onDragEnd = {
-                                    if (!currentIsVisible) return@detectVerticalDragGestures
-                                    currentDragEnd(tracker.calculateVelocity())
-                                },
-                                onDragCancel = {
-                                    if (!currentIsVisible) return@detectVerticalDragGestures
-                                    currentDragEnd(Velocity.Zero)
-                                }
-                            )
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Quickstep top drag handle pill
-                    if (!hideHandlePill) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = if (isCompactHeight) 8.dp else 12.dp, bottom = if (isCompactHeight) 6.dp else 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(38.dp)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f))
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
+                        return
                     }
-
-                    // Sticky Material 3 Pixel Drawer Search Pill (centered max 560.dp on tablets)
-                    if (settings.showSearchBarInDrawer) {
-                        val pillShape = RoundedCornerShape(settings.searchBarCornerRadiusDp.coerceIn(10f, 32f).dp)
-                        val searchPillColor = if (isTransparent) {
-                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                                alpha = settings.searchBarOpacity.coerceIn(0.45f, 0.96f)
-                            )
+                    val pillShape = RoundedCornerShape(settings.searchBarCornerRadiusDp.coerceIn(10f, 32f).dp)
+                    val searchPillColor = if (isTransparent) {
+                        MaterialTheme.colorScheme.surfaceContainerLowest.copy(
+                            alpha = settings.searchBarOpacity.coerceIn(0.45f, 0.96f)
+                        )
+                    } else {
+                        if (oneUi.drawerStyle) {
+                            MaterialTheme.colorScheme.surfaceContainerLowest
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
                         }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = topMarginDp, bottom = bottomMarginDp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Surface(
                             shape = pillShape,
-                            color = searchPillColor,
-                            tonalElevation = if (floatingSearchShadow) 4.dp else 1.dp,
+                            color = if (blurConfig.active && isTransparent) Color.Transparent else searchPillColor,
+                            tonalElevation = if (floatingSearchShadow) 4.dp else if (oneUi.drawerStyle) 0.dp else 1.dp,
                             shadowElevation = if (floatingSearchShadow) 8.dp else 2.dp,
                             modifier = Modifier
                                 .widthIn(max = 560.dp)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
-                                .padding(bottom = if (isCompactHeight) 6.dp else 10.dp)
                                 .height(if (isCompactHeight) 48.dp else 52.dp)
-                                .border(
-                                    width = 0.8.dp,
-                                    color = if (isTransparent) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    shape = pillShape
+                                .m3ExpressivePress(enabled = m3e.spatialMotion, pressedScale = 0.968f)
+                                .then(
+                                    if (blurConfig.active && isTransparent) {
+                                        Modifier.launcherFrostedGlass(
+                                            shape = pillShape,
+                                            baseColor = searchPillColor,
+                                            borderAlpha = 0.42f,
+                                            borderWidth = 1.dp,
+                                            topSheenAlpha = 0.20f,
+                                            bottomRimAlpha = 0.08f
+                                        )
+                                    } else {
+                                        Modifier.border(
+                                            width = 0.8.dp,
+                                            color = if (isTransparent) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                            shape = pillShape
+                                        )
+                                    }
                                 )
                                 .testTag("drawer_search_bar")
                         ) {
@@ -505,8 +548,95 @@ fun QuickstepAppDrawer(
                             }
                         }
                     }
+                }
 
-                    if (settings.showDrawerSortChips) {
+                // Header region (handle + search bar): swiping down anywhere here closes drawer with fling velocity
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (doubleTapClosesDrawer) {
+                                Modifier.pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = { onCloseDrawer() })
+                                }
+                            } else Modifier
+                        )
+                        .pointerInput(Unit) {
+                            val tracker = VelocityTracker()
+                            var accumulatedY = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    tracker.resetTracking()
+                                    accumulatedY = 0f
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    if (!currentIsVisible) return@detectVerticalDragGestures
+                                    accumulatedY += dragAmount
+                                    tracker.addPosition(change.uptimeMillis, Offset(0f, accumulatedY))
+                                    currentDragDelta(dragAmount)
+                                },
+                                onDragEnd = {
+                                    if (!currentIsVisible) return@detectVerticalDragGestures
+                                    currentDragEnd(tracker.calculateVelocity())
+                                },
+                                onDragCancel = {
+                                    if (!currentIsVisible) return@detectVerticalDragGestures
+                                    currentDragEnd(Velocity.Zero)
+                                }
+                            )
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Quickstep top drag handle pill (subtle grab zone in One UI full-bleed mode)
+                    if (!hideHandlePill && !oneUi.drawerStyle) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (isCompactHeight) 8.dp else 12.dp, bottom = if (isCompactHeight) 6.dp else 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(if (m3e.active) 44.dp else 38.dp)
+                                    .height(if (m3e.active) 4.5.dp else 4.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (m3e.active) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.56f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                        }
+                                    )
+                            )
+                        }
+                    } else if (oneUi.bottomFinder) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (isCompactHeight) 14.dp else 26.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(32.dp)
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isTransparent) Color.White.copy(alpha = 0.28f)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f)
+                                    )
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(if (isCompactHeight) 6.dp else 12.dp))
+                    }
+
+                    // Sticky Top Search Pill (hidden here if One UI bottom Finder bar is active)
+                    if (settings.showSearchBarInDrawer && !oneUi.bottomFinder) {
+                        DrawerSearchPillContent(bottomMarginDp = if (isCompactHeight) 6.dp else 10.dp)
+                    }
+
+                    if (settings.showDrawerSortChips && !oneUi.drawerStyle) {
                         val chipOptions = remember {
                             listOf(
                                 DrawerSortOrder.A_TO_Z to "A–Z",
@@ -514,64 +644,106 @@ fun QuickstepAppDrawer(
                                 DrawerSortOrder.RECENTLY_INSTALLED to "Recent"
                             )
                         }
-                        LazyRow(
-                            modifier = Modifier
-                                .widthIn(max = 560.dp)
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = if (isCompactHeight) 4.dp else 8.dp)
-                                .testTag("drawer_quick_sort_strip"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            item(key = "app_count_badge") {
+                        if (m3e.active) {
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 560.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = if (isCompactHeight) 6.dp else 10.dp)
+                                    .testTag("drawer_quick_sort_strip"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
                                     shape = CircleShape,
                                     color = if (isTransparent) {
-                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f)
                                     } else {
                                         MaterialTheme.colorScheme.secondaryContainer
                                     }
                                 ) {
                                     Text(
-                                        text = "${apps.size} apps",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = "${apps.size}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                                     )
                                 }
-                            }
-                            items(chipOptions, key = { it.first.name }) { (order, shortLabel) ->
-                                val selected = settings.drawerSortOrder == order
-                                Surface(
-                                    shape = CircleShape,
-                                    color = when {
-                                        selected -> MaterialTheme.colorScheme.primary
-                                        isTransparent -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            if (settings.hapticFeedback) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                            onSortOrderChange(order)
+                                M3ExpressiveButtonGroup(
+                                    options = chipOptions,
+                                    selected = settings.drawerSortOrder,
+                                    onSelect = { order ->
+                                        if (settings.hapticFeedback) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
-                                        .testTag("drawer_sort_chip_${order.name}")
-                                ) {
-                                    Text(
-                                        text = shortLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
+                                        onSortOrderChange(order)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    height = 40.dp
+                                )
+                            }
+                        } else {
+                            LazyRow(
+                                modifier = Modifier
+                                    .widthIn(max = 560.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = if (isCompactHeight) 4.dp else 8.dp)
+                                    .testTag("drawer_quick_sort_strip"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                item(key = "app_count_badge") {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isTransparent) {
+                                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "${apps.size} apps",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                                items(chipOptions, key = { it.first.name }) { (order, shortLabel) ->
+                                    val selected = settings.drawerSortOrder == order
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = when {
+                                            selected -> MaterialTheme.colorScheme.primary
+                                            isTransparent -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                         },
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                    )
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                if (settings.hapticFeedback) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                onSortOrderChange(order)
+                                            }
+                                            .testTag("drawer_sort_chip_${order.name}")
+                                    ) {
+                                        Text(
+                                            text = shortLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -624,20 +796,61 @@ fun QuickstepAppDrawer(
                             start = if (isTablet) 24.dp else 14.dp,
                             end = if (settings.showFastScroller && searchQuery.isEmpty()) 28.dp else if (isTablet) 24.dp else 14.dp,
                             top = if (isCompactHeight) 4.dp else 10.dp,
-                            bottom = 28.dp
+                            bottom = if (oneUi.bottomFinder) 16.dp else 28.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(vSpace),
                         horizontalArrangement = Arrangement.spacedBy(hSpace),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Clean borderless Pixel Suggested Apps Row when enabled
-                        if (settings.showSuggestedApps && searchQuery.isBlank() && suggestedApps.isNotEmpty()) {
+                        // Refined One UI Finder results summary header while searching
+                        if (oneUi.drawerStyle && searchQuery.isNotBlank()) {
+                            item(
+                                key = "finder_results_header",
+                                contentType = "finder_header",
+                                span = { GridItemSpan(effectiveColumns) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Apps · ${apps.size}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isTransparent) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    TextButton(onClick = { onSearchQueryChange("") }) {
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isTransparent) Color.White else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Suggested Apps Row (Pixel suggested row or One UI Finder suggestions)
+                        if (showSuggestionsRow) {
                             item(
                                 key = "suggested_row",
                                 contentType = "suggested",
                                 span = { GridItemSpan(effectiveColumns) }
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (oneUi.drawerStyle) {
+                                        Text(
+                                            text = "Suggested apps",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isTransparent) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                                        )
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceEvenly
@@ -653,13 +866,18 @@ fun QuickstepAppDrawer(
                                                 onDragStart = { pos -> onDragStartApp(app, pos) },
                                                 onDragMove = onDragMoveApp,
                                                 onDragEnd = onDragEndApp,
+                                                onDragCancel = onDragCancelApp,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
                                     }
                                     HorizontalDivider(
                                         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                        color = if (oneUi.drawerStyle && isTransparent) {
+                                            Color.White.copy(alpha = 0.16f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                        }
                                     )
                                 }
                             }
@@ -709,7 +927,8 @@ fun QuickstepAppDrawer(
                                     onLongClick = { onLongPressApp(app) },
                                     onDragStart = { pos -> onDragStartApp(app, pos) },
                                     onDragMove = onDragMoveApp,
-                                    onDragEnd = onDragEndApp
+                                    onDragEnd = onDragEndApp,
+                                    onDragCancel = onDragCancelApp
                                 )
                             }
                             if (searchQuery.isNotBlank()) {
@@ -726,9 +945,18 @@ fun QuickstepAppDrawer(
                                     ) {
                                         AssistChip(
                                             onClick = { onWebSearch(searchQuery) },
-                                            label = { Text("Search Google for \"$searchQuery\"") },
+                                            label = {
+                                                Text(
+                                                    if (useOneUiFinderBar) "Search web for \"$searchQuery\""
+                                                    else "Search Google for \"$searchQuery\""
+                                                )
+                                            },
                                             leadingIcon = {
-                                                GoogleGLogo(size = 16.dp)
+                                                if (useOneUiFinderBar) {
+                                                    Icon(Icons.Outlined.Public, contentDescription = null)
+                                                } else {
+                                                    GoogleGLogo(size = 16.dp)
+                                                }
                                             }
                                         )
                                     }
@@ -807,7 +1035,7 @@ fun QuickstepAppDrawer(
                                     first == letter || (letter == "#" && first !in "A".."Z")
                                 }
                                 if (appIndex >= 0) {
-                                    val headerOffset = if (settings.showSuggestedApps && suggestedApps.isNotEmpty()) 1 else 0
+                                    val headerOffset = if (showSuggestionsRow) 1 else 0
                                     scope.launch {
                                         gridState.scrollToItem(appIndex + headerOffset)
                                     }
@@ -956,6 +1184,14 @@ fun QuickstepAppDrawer(
                         }
                     }
                 }
+
+                // One UI Bottom Finder Search Bar (thumb-zone reachability)
+                if (settings.showSearchBarInDrawer && oneUi.bottomFinder) {
+                    DrawerSearchPillContent(
+                        topMarginDp = 6.dp,
+                        bottomMarginDp = if (isCompactHeight) 8.dp else 14.dp
+                    )
+                }
             }
         }
     }
@@ -972,12 +1208,24 @@ private fun DrawerAppCell(
     onDragStart: (Offset) -> Unit,
     onDragMove: (Offset) -> Unit,
     onDragEnd: (Offset) -> Unit,
+    onDragCancel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val oneUi = LocalOneUiConfig.current
+    val useOneUiGlassText = oneUi.drawerStyle && settings.android17TransparencyEnabled
     val boldLabels = settings.hasFeature(LabFeature.DRAWER_BOLD_LABELS)
     val twoLineLabels = settings.hasFeature(LabFeature.DRAWER_TWO_LINE_LABELS)
     val showPackageSubtitle = settings.hasFeature(LabFeature.DRAWER_SHOW_PACKAGE_SUBTITLE)
     val roundedTile = settings.hasFeature(LabFeature.DRAWER_ROUNDED_APP_TILES)
+    val oneUiLabelShadow = remember(useOneUiGlassText) {
+        if (useOneUiGlassText) {
+            androidx.compose.ui.graphics.Shadow(
+                color = Color.Black.copy(alpha = 0.55f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 4f
+            )
+        } else null
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1004,7 +1252,7 @@ private fun DrawerAppCell(
                 onDragStart = onDragStart,
                 onDragMove = onDragMove,
                 onDragEnd = onDragEnd,
-                onDragCancel = {}
+                onDragCancel = onDragCancel
             )
             .padding(vertical = 6.dp, horizontal = 4.dp)
             .testTag("drawer_app_${app.packageName}")
@@ -1028,9 +1276,10 @@ private fun DrawerAppCell(
                 text = app.displayLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 13.5.sp,
-                    fontWeight = if (boldLabels) FontWeight.SemiBold else FontWeight.Medium
+                    fontWeight = if (boldLabels) FontWeight.SemiBold else FontWeight.Medium,
+                    shadow = oneUiLabelShadow
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (useOneUiGlassText) Color.White else MaterialTheme.colorScheme.onSurface,
                 maxLines = if (twoLineLabels) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -1040,7 +1289,7 @@ private fun DrawerAppCell(
                 Text(
                     text = app.packageName.substringAfterLast('.'),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    color = if (useOneUiGlassText) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,

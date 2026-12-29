@@ -9,6 +9,12 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.InstalledAppsRepository
 import com.example.data.LauncherPreferencesRepository
+import com.example.data.OnlineDarkIconEntry
+import com.example.data.OnlineDarkIconRepository
+import com.example.data.OnlineDarkIconStatus
+import com.example.data.OnlineDarkShowcaseItem
+import com.example.data.OnlineIconSource
+import com.example.model.AdaptiveDarkIconMode
 import com.example.model.AppEntry
 import com.example.model.DrawerSortOrder
 import com.example.model.HomeItem
@@ -63,6 +69,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val appsRepo = InstalledAppsRepository(application)
     private val prefsRepo = LauncherPreferencesRepository(application)
+    private val onlineDarkIconRepo = OnlineDarkIconRepository(application)
 
     private val settingsMutex = Mutex()
     private val homeItemsMutex = Mutex()
@@ -77,8 +84,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _focusDimActive = MutableStateFlow(false)
     private val _searchQuery = MutableStateFlow("")
     private val _externalPackIcons = MutableStateFlow<Map<String, Drawable>>(emptyMap())
+    private val _onlineDarkIcons = MutableStateFlow<Map<String, OnlineDarkIconEntry>>(emptyMap())
+    private val _onlineDarkIconStatus = MutableStateFlow(OnlineDarkIconStatus())
+    private val _showcaseDarkIcons = MutableStateFlow(
+        OnlineDarkIconRepository.SHOWCASE_SPECS.map { (pkg, label, src) ->
+            OnlineDarkShowcaseItem(
+                id = pkg,
+                packageName = pkg,
+                label = label,
+                source = src,
+                bitmap = null,
+                isLoading = true
+            )
+        }
+    )
 
     val externalPackIcons: StateFlow<Map<String, Drawable>> = _externalPackIcons.asStateFlow()
+    val onlineDarkIcons: StateFlow<Map<String, OnlineDarkIconEntry>> = _onlineDarkIcons.asStateFlow()
+    val onlineDarkIconStatus: StateFlow<OnlineDarkIconStatus> = _onlineDarkIconStatus.asStateFlow()
+    val showcaseDarkIcons: StateFlow<List<OnlineDarkShowcaseItem>> = _showcaseDarkIcons.asStateFlow()
 
     val settingsFlow: StateFlow<LauncherSettings> = combine(
         _liveSettings,
@@ -232,14 +256,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             preloadExternalIconPackIfSelected(settingsFlow.value.selectedIconPackId, apps)
             _isLoading.value = false
-            val hiRes = settingsFlow.value.hasFeature(LabFeature.POWER_EXPERT_CLEAR_ICON_CACHE)
+            val currentSettings = settingsFlow.value
+            val hiRes = currentSettings.hasFeature(LabFeature.POWER_EXPERT_CLEAR_ICON_CACHE)
             viewModelScope.launch {
                 IconBitmapCache.prewarm(
                     apps = apps,
-                    iconPackId = settingsFlow.value.selectedIconPackId,
+                    iconPackId = currentSettings.selectedIconPackId,
                     externalPackIcons = _externalPackIcons.value,
                     hiRes = hiRes
                 )
+            }
+            if (currentSettings.adaptiveDarkIconMode != AdaptiveDarkIconMode.OFF ||
+                currentSettings.selectedIconPackId == "online_adaptive_dark"
+            ) {
+                syncOnlineDarkIconsInternal(apps, forceRefresh = false)
             }
         }
     }
@@ -287,12 +317,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (updated.selectedIconPackId != current.selectedIconPackId || prevHiRes != nextHiRes) {
             preloadExternalIconPackIfSelected(updated.selectedIconPackId, _installedApps.value, nextHiRes)
         }
+        val darkNowEnabled = updated.adaptiveDarkIconMode != AdaptiveDarkIconMode.OFF ||
+            updated.selectedIconPackId == "online_adaptive_dark"
+        val darkWasEnabled = current.adaptiveDarkIconMode != AdaptiveDarkIconMode.OFF ||
+            current.selectedIconPackId == "online_adaptive_dark"
+        if (darkNowEnabled && (!darkWasEnabled || _onlineDarkIcons.value.isEmpty())) {
+            syncOnlineDarkIcons(forceRefresh = false)
+        }
 
         viewModelScope.launch {
             settingsMutex.withLock {
                 val snapshot = _liveSettings.value ?: updated
                 prefsRepo.saveSettings(snapshot)
             }
+        }
+    }
+
+    suspend fun updateSettingsAndCommit(transform: (LauncherSettings) -> LauncherSettings) {
+        val current = _liveSettings.value ?: settingsFlow.value
+        val updated = transform(current)
+        _liveSettings.value = updated
+        val prevHiRes = current.hasFeature(LabFeature.POWER_EXPERT_CLEAR_ICON_CACHE)
+        val nextHiRes = updated.hasFeature(LabFeature.POWER_EXPERT_CLEAR_ICON_CACHE)
+        if (prevHiRes != nextHiRes) {
+            IconBitmapCache.clear()
+        }
+        settingsMutex.withLock {
+            val snapshot = _liveSettings.value ?: updated
+            prefsRepo.saveSettings(snapshot)
         }
     }
 
@@ -400,6 +452,88 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _externalPackIcons.value = loaded
             IconBitmapCache.prewarm(apps, packId, loaded, hiRes)
         }
+    }
+
+    fun syncOnlineDarkIcons(forceRefresh: Boolean = false) {
+        val apps = _installedApps.value
+        if (apps.isEmpty()) return
+        syncOnlineDarkIconsInternal(apps, forceRefresh = forceRefresh)
+    }
+
+    private fun syncOnlineDarkIconsInternal(apps: List<AppEntry>, forceRefresh: Boolean) {
+        viewModelScope.launch {
+            if (!forceRefresh && _onlineDarkIcons.value.isEmpty()) {
+                val cached = onlineDarkIconRepo.loadCachedForApps(apps)
+                if (cached.isNotEmpty()) {
+                    _onlineDarkIcons.value = cached
+                    publishOnlineDarkStatus(cached, isSyncing = true, errorNote = null)
+                }
+            }
+            _onlineDarkIconStatus.value = _onlineDarkIconStatus.value.copy(
+                isSyncing = true,
+                errorNote = null
+            )
+            runCatching {
+                onlineDarkIconRepo.fetchIconsForApps(apps, forceRefresh = forceRefresh)
+            }.onSuccess { fetched ->
+                _onlineDarkIcons.value = fetched
+                publishOnlineDarkStatus(fetched, isSyncing = false, errorNote = null)
+            }.onFailure { err ->
+                _onlineDarkIconStatus.value = _onlineDarkIconStatus.value.copy(
+                    isSyncing = false,
+                    errorNote = err.message ?: "Network unavailable"
+                )
+            }
+        }
+    }
+
+    fun loadOnlineDarkShowcase(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            if (forceRefresh || _showcaseDarkIcons.value.all { it.bitmap == null }) {
+                _showcaseDarkIcons.value = _showcaseDarkIcons.value.map { it.copy(isLoading = true) }
+            }
+            val loaded = runCatching {
+                onlineDarkIconRepo.fetchShowcaseIcons(forceRefresh = forceRefresh)
+            }.getOrElse {
+                _showcaseDarkIcons.value.map { it.copy(isLoading = false) }
+            }
+            _showcaseDarkIcons.value = loaded
+        }
+    }
+
+    fun clearOnlineDarkIconCache() {
+        viewModelScope.launch {
+            onlineDarkIconRepo.clearCache()
+            _onlineDarkIcons.value = emptyMap()
+            _onlineDarkIconStatus.value = OnlineDarkIconStatus()
+            _showcaseDarkIcons.value = OnlineDarkIconRepository.SHOWCASE_SPECS.map { (pkg, label, src) ->
+                OnlineDarkShowcaseItem(
+                    id = pkg,
+                    packageName = pkg,
+                    label = label,
+                    source = src,
+                    bitmap = null,
+                    isLoading = false
+                )
+            }
+        }
+    }
+
+    private fun publishOnlineDarkStatus(
+        entries: Map<String, OnlineDarkIconEntry>,
+        isSyncing: Boolean,
+        errorNote: String?
+    ) {
+        val popularCount = entries.values.count { it.source == OnlineIconSource.POPULAR_CDN }
+        val fdroidCount = entries.values.count { it.source == OnlineIconSource.FDROID_FOSS }
+        _onlineDarkIconStatus.value = OnlineDarkIconStatus(
+            isSyncing = isSyncing,
+            fetchedCount = entries.size,
+            popularCount = popularCount,
+            fdroidCount = fdroidCount,
+            lastSyncedAtMillis = System.currentTimeMillis(),
+            errorNote = errorNote
+        )
     }
 
     fun launchApp(app: AppEntry) {
